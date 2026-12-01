@@ -16974,6 +16974,9 @@ In the `Feature store sharing` section of `Project Settings`, click the trash ic
 Feature views and training data built on the unshared data stop working for the project or user that loses access, so the dialog asks you to type `confirm` first.
 The same trash icons are on a feature group's `Sharing` tab.
 
+Revoking a restricted user's last grant on an online feature group also deletes their Superset connection to the online feature store, with the saved queries, SQL Lab tabs, datasets, charts, alerts and reports on it, see [What happens to a member's Superset content][member-superset-content].
+The revoke dialog warns first when the connection would be deleted; `fg.revoke_restricted_access` does not.
+
 From the API, use `fs.unshare`, `fg.unshare` and `fg.revoke_restricted_access` as shown above.
 
 ## Using shared features
@@ -17518,7 +17521,7 @@ Mandatory tags are configured in two scopes.
     <img src="../../../../assets/images/guides/tags/cluster_wide_mandatory_tags.png" alt="Configure cluster-wide mandatory tags under Cluster settings, Tag Schemas">
 
 - Project-specific mandatory tags apply only to a single project.
-  They are configured by an administrator in the `Cluster settings` > `Projects` section, by selecting the project.
+  They are configured by an administrator in the `Cluster settings` > `Projects` section, by clicking the pencil icon of the project and opening its `Governance` tab.
 
     <img src="../../../../assets/images/guides/tags/project_mandatory_tags.png" alt="Configure project-specific mandatory tags under Cluster settings, Projects, by editing a project">
 
@@ -19208,6 +19211,30 @@ The export jobs of a [semantic project][semantic-builds-owner] run as its owner,
 The remove dialog says who receives them.
 When neither can take them, the removal is refused with `MEMBER_OWNS_SEMANTIC_PROJECTS` and a message that names the semantic projects; transfer them first, see [When the owner leaves the project][semantic-builds-owner-removal].
 A member who owns semantic projects and leaves the project themselves names a data owner to take their files, or transfers the semantic projects first.
+
+### What happens to a member's Superset content { #member-superset-content }
+
+Each member reaches the project's Feature Store in [Superset][superset-database-connections] through an online feature store connection and a Trino connection of their own, and the datasets they create sit on those connections.
+When the member loses the access a connection relies on, Hopsworks deletes it.
+Superset deletes the saved queries and SQL Lab tabs on the connection with it, so copy the SQL you want to keep before the change.
+Superset refuses to delete a connection that datasets or alerts use, or a chart that a report uses, so Hopsworks first deletes the datasets on the connection, the charts built on them, and the alerts and reports on those charts or on the connection.
+Dashboards keep their other charts.
+
+| Change | Connections deleted |
+| --- | --- |
+| The member is removed | The online feature store and Trino connections |
+| The member's role changes to Observer, or to Feature store restricted while they hold no grant on an online feature group | The online feature store connection, since these roles hold no privilege in the project's online database |
+| A Feature store restricted member's last grant on an online feature group is revoked, see [Unsharing][unsharing], or that feature group is deleted or stops serving online | The online feature store connection |
+
+Clearing a feature group, and each full load of a DLT ingestion job, deletes the feature group and creates it again.
+The grants on it go with the old feature group, but the member's Superset connection is kept, with what is built on it, so granting them the new feature group gives them back their content.
+
+When the member has a connection to lose, the remove dialog warns that its saved queries go with it, how many SQL Lab tabs, datasets, charts, alerts and reports are deleted, and how many dashboards lose charts.
+A role change that deletes a connection asks you to type a confirmation first, with the same warning.
+When Hopsworks cannot check the connection, the dialog says Superset content may be deleted.
+The Python SDK and the REST API make the same changes without a warning.
+
+Removing a member also revokes their Feature store restricted grants, so a member added back starts with none.
 
 ## Transfer ownership
 
@@ -24173,7 +24200,7 @@ In the figure above, in the sub-section `Available in Project` Hopsworks admins 
 
 Hopsworks admins can also override the default project configuration on a per-project basis.
 That is, Hopsworks admins can make certain labels and priority classes available only to certain projects.
-This can be achieved from the `Cluster Settings -> Project -> <ProjectName> -> edit configuration` configuration page:
+This is done in the `Cluster settings` > `Projects` section, by clicking the pencil icon of the project and opening its `Kubernetes` tab:
 
 ![Custom Project Configuration - Node Labels and Priority Classes](../../../assets/images/guides/project/scheduler/admin_project_scheduler.png)
 
@@ -25582,6 +25609,10 @@ For full details on resource configuration, see the [Resources Guide](../../mlop
 Deployments automatically scale the number of replicas between a minimum and a maximum.
 In Standard mode, the default, they are scaled by **KEDA** where the cluster has it, on CPU or memory utilization or on the requests at the gateway (concurrency or requests per second), and a minimum of 0 scales the deployment to zero when idle.
 In Knative mode they are scaled by the **Knative Pod Autoscaler (KPA)** on request traffic.
+
+!!! warning "Knative mode is deprecated"
+    Hopsworks 5.4 removes Knative mode.
+    [Convert existing Knative-mode deployments to Standard mode][knative-mode-deprecated].
 
 For full details on autoscaling parameters, see the [Autoscaling Guide](../../mlops/serving/autoscaling.md).
 
@@ -29684,7 +29715,7 @@ A Superset dashboard can chart a saved query instead of a list of metrics, see [
     ```
 
     ```text
-    Created dashboard 14 "sales: Revenue by country": https://<hopsworks host>/hopsworks-api/superset/dashboard/14/?projectId=119
+    Created dashboard 14 "sales: Revenue by country": https://<hopsworks host>/hopsworks-api/superset/superset/dashboard/14/?projectId=119
     ```
 
 === "Python"
@@ -31341,7 +31372,7 @@ hops semantic dashboard sales --metrics revenue,orders --group-by customer__coun
 ```
 
 ```text
-Created dashboard 12 "Sales overview": https://<hopsworks host>/hopsworks-api/superset/dashboard/12/?projectId=119
+Created dashboard 12 "Sales overview": https://<hopsworks host>/hopsworks-api/superset/superset/dashboard/12/?projectId=119
 ```
 
 ```bash
@@ -31352,7 +31383,7 @@ hops semantic dashboard sales --metrics revenue,revenue_per_order --json
 {
   "id": 13,
   "title": "sales: Revenue, Average order value",
-  "url": "https://<hopsworks host>/hopsworks-api/superset/dashboard/13/?projectId=119"
+  "url": "https://<hopsworks host>/hopsworks-api/superset/superset/dashboard/13/?projectId=119"
 }
 ```
 
@@ -31381,7 +31412,7 @@ print(dashboard["id"], dashboard["url"])
 ```
 
 ```text
-12 https://<hopsworks host>/hopsworks-api/superset/dashboard/12/?projectId=119
+12 https://<hopsworks host>/hopsworks-api/superset/superset/dashboard/12/?projectId=119
 ```
 
 `create_dashboard` returns a dict with the dashboard's Superset `id`, its `title`, and the `url` that opens it through Hopsworks.
@@ -31398,7 +31429,7 @@ The Hopsworks MCP server has the tool `create_dashboard_from_metrics`, tagged WR
 ```
 
 ```json
-{"id": 12, "title": "Sales overview", "url": "https://<hopsworks host>/hopsworks-api/superset/dashboard/12/?projectId=119"}
+{"id": 12, "title": "Sales overview", "url": "https://<hopsworks host>/hopsworks-api/superset/superset/dashboard/12/?projectId=119"}
 ```
 
 The dashboard belongs to the user the server is logged in as.
@@ -31620,7 +31651,9 @@ It provides an intuitive interface for creating interactive dashboards, running 
 To use Superset, you need:
 
 - Membership in a Hopsworks project with Superset enabled
-- Appropriate project role permissions (Data Owner or Data Scientist)
+- Appropriate project role permissions (Data Owner, Data Scientist or Feature Store Restricted)
+
+A Feature Store Restricted member reaches the Online Feature Store only once a Data owner grants them an online feature group, see [Sharing a feature group with selected features][sharing-a-feature-group-with-selected-features].
 
 ## Accessing Superset
 
@@ -33413,6 +33446,10 @@ Configure autoscaling for your model deployment, including scale metrics and sca
 How a deployment scales depends on whether it runs in KServe Standard mode, scaled by KEDA where the cluster has it, or Knative mode, see [Deployment mode](autoscaling.md#deployment-mode).
 A minimum of 0 instances scales a deployment to zero when idle in either mode, see [Scale to zero when idle](autoscaling.md#scale-to-zero-when-idle).
 
+!!! warning "Knative mode is deprecated"
+    Hopsworks 5.4 removes Knative mode.
+    [Convert existing Knative-mode deployments to Standard mode][knative-mode-deprecated].
+
 ### Scheduling
 
 !!! info "Kueue is required"
@@ -34885,6 +34922,10 @@ Each model server has specific requirements and supports different types of mode
 All deployments use [KServe](https://kserve.github.io/website/latest/) as the serving platform, providing autoscaling, fine-grained resource allocation, inference logging, inference batching, and transformers.
 KServe runs a deployment in either Knative or Standard mode, see [Deployment mode](autoscaling.md#deployment-mode).
 
+!!! warning "Knative mode is deprecated"
+    Hopsworks 5.4 removes Knative mode.
+    [Convert existing Knative-mode deployments to Standard mode][knative-mode-deprecated].
+
 ## Predictor script
 
 For **Python model deployments** ==only==, you can provide a custom Python script, called a predictor script, to load your model and serve predictions. This script is included in the [artifact files](../serving/deployment.md#artifact-files) of the deployment. The script must follow a specific template, as shown in [Step 2](#step-21-optional-implement-a-predictor-script).
@@ -36278,11 +36319,9 @@ To navigate to the advanced creation form, click on `Advanced options`.
 ### Step 3: Configure autoscaling
 
 In the `Autoscaling` section of the advanced form, you can configure the scaling parameters for the predictor and/or the transformer (if available).
-The `Knative` checkbox at the top of the section selects the [deployment mode](#deployment-mode) and decides which of the fields below are shown.
-It starts unchecked, so a new deployment runs in Standard mode unless you check it.
-The checkbox is disabled while the deployment is running, because the mode of a running deployment cannot be changed.
+The fields depend on the [deployment mode](#deployment-mode), and a new deployment runs in Standard mode.
 
-With the checkbox cleared, the deployment runs in Standard mode and the form shows the fields of the autoscaler the cluster provides.
+The form shows the fields of the autoscaler the cluster provides.
 Its tooltip names the one in effect: KEDA where the cluster has it, KServe's own Horizontal Pod Autoscaler (HPA) otherwise.
 
 - The minimum and maximum instances.
@@ -36296,7 +36335,14 @@ Its tooltip names the one in effect: KEDA where the cluster has it, KServe's own
 - With a minimum of 0, the idle cooldown and the cold-start timeout.
   A vLLM deployment shows a warning, because the model reloads on every wake.
 
-With the checkbox checked, the deployment runs in Knative mode and you can set the scale metric (concurrent requests or requests per second), the target value, the minimum and maximum instances, and the panic and stable window parameters.
+<p align="center">
+  <figure>
+    <img src="../../../../assets/images/guides/mlops/serving/deployment_adv_form_scaling_standard.png" alt="Autoscaling configuration for the predictor and transformer components in Standard mode">
+    <figcaption>Autoscaling configuration for the predictor and transformer in Standard mode</figcaption>
+  </figure>
+</p>
+
+The edit form of an existing Knative-mode deployment shows the Knative fields instead: the scale metric (concurrent requests or requests per second), the target value, the minimum and maximum instances, and the panic and stable windows.
 
 <p align="center">
   <figure>
@@ -36305,12 +36351,9 @@ With the checkbox checked, the deployment runs in Knative mode and you can set t
   </figure>
 </p>
 
-<p align="center">
-  <figure>
-    <img src="../../../../assets/images/guides/mlops/serving/deployment_adv_form_scaling_standard.png" alt="Autoscaling configuration for the predictor and transformer components in Standard mode">
-    <figcaption>Autoscaling configuration for the predictor and transformer in Standard mode</figcaption>
-  </figure>
-</p>
+!!! warning "Knative mode is deprecated"
+    Hopsworks 5.4 removes Knative mode, so it can no longer be selected for a new deployment.
+    [Convert existing Knative-mode deployments to Standard mode][knative-mode-deprecated].
 
 Once you are done with the changes, click on `Create new deployment` at the bottom of the page to create the deployment for your model.
 
@@ -36341,9 +36384,9 @@ Once you are done with the changes, click on `Create new deployment` at the bott
 
 You can use the [`PredictorScalingConfig`][hsml.scaling_config.PredictorScalingConfig] class to configure the scaling options according to your preferences.
 Default values for scaling metrics and parameters are listed in the [Scale metrics](#scale-metrics) and [Scaling parameters](#scaling-parameters) sections below.
-Make sure the metric and parameters you set are valid for the [deployment mode](#deployment-mode) you deploy in.
+Make sure the metric and parameters you set are valid for the [autoscaler](#standard-mode-autoscaler) of the cluster.
 
-=== "Standard mode (KEDA)"
+=== "Request metrics"
 
     ```python
     from hsml.scaling_config import PredictorScalingConfig, ScaleMetric
@@ -36362,7 +36405,7 @@ Make sure the metric and parameters you set are valid for the [deployment mode](
     )
     ```
 
-=== "Standard mode (vLLM engine metrics)"
+=== "vLLM engine metrics"
 
     ```python
     from hsml.scaling_config import PredictorScalingConfig, ScaleMetric
@@ -36379,7 +36422,7 @@ Make sure the metric and parameters you set are valid for the [deployment mode](
     )
     ```
 
-=== "Standard mode (CPU)"
+=== "CPU"
 
     ```python
     from hsml.scaling_config import PredictorScalingConfig
@@ -36390,24 +36433,13 @@ Make sure the metric and parameters you set are valid for the [deployment mode](
     )
     ```
 
-=== "Knative mode"
-
-    ```python
-    from hsml.scaling_config import PredictorScalingConfig
-
-
-    predictor_scaling = PredictorScalingConfig(
-        min_instances=1, max_instances=5, scale_metric="RPS", target=100
-    )
-    ```
-
 ### Step 3 (Optional): Define the transformer scaling configuration
 
 If a transformer script is also provided, you can use the [`TransformerScalingConfig`][hsml.scaling_config.TransformerScalingConfig] class to configure the scaling options according to your preferences.
 Default values for scaling metrics and parameters are listed in the [Scale metrics](#scale-metrics) and [Scaling parameters](#scaling-parameters) sections below.
-In Standard mode a transformer scales on CPU or memory and keeps at least one instance; the request metrics and scale to zero are for a predictor without a transformer.
+A transformer scales on CPU or memory and keeps at least one instance; the request metrics and scale to zero are for a predictor without a transformer.
 
-=== "Standard mode"
+=== "Python"
 
     ```python
     from hsml.scaling_config import TransformerScalingConfig
@@ -36418,20 +36450,9 @@ In Standard mode a transformer scales on CPU or memory and keeps at least one in
     )
     ```
 
-=== "Knative mode"
-
-    ```python
-    from hsml.scaling_config import TransformerScalingConfig
-
-
-    transformer_scaling = TransformerScalingConfig(
-        min_instances=1, max_instances=3, scale_metric="CONCURRENCY", target=50
-    )
-    ```
-
 ### Step 4: Create a deployment with the scaling configuration
 
-=== "Standard mode"
+=== "Python"
 
     ```python
     my_model = mr.get_model("my_model", version=1)
@@ -36448,30 +36469,6 @@ In Standard mode a transformer scales on CPU or memory and keeps at least one in
         transformer=my_transformer,
     )
     ```
-
-=== "Knative mode"
-
-    ```python
-    my_model = mr.get_model("my_model", version=1)
-
-    # optional
-    my_transformer = ms.create_transformer(
-        script_file="Resources/my_transformer.py",
-        scaling_configuration=transformer_scaling,
-    )
-
-    my_deployment = my_model.deploy(
-        scaling_configuration=predictor_scaling,
-        knative_mode=True,
-        # optional:
-        transformer=my_transformer,
-    )
-    ```
-
-!!! note "Match the scaling configuration to the mode"
-    The `knative_mode` argument selects the [deployment mode](#deployment-mode) of the deployment.
-    Leaving it unset deploys in Standard mode for every model server, so a Knative scaling configuration needs `knative_mode=True` passed explicitly.
-    A scaling configuration that uses fields the chosen mode does not support is rejected, so set both together.
 
 !!! tip "Read the configuration back"
     The backend fills in the defaults and settles the configuration on every start and save.
@@ -36491,21 +36488,70 @@ In Standard mode a transformer scales on CPU or memory and keeps at least one in
 Every deployment runs on KServe in one of two modes.
 In ==Standard== mode, the deployment is backed by a plain Kubernetes Deployment and an autoscaler the cluster provides: KEDA where it is installed, KServe's own HPA otherwise.
 In ==Knative== mode, the deployment is backed by a Knative service that scales on request traffic.
-Inference requests reach both modes through the same Istio endpoint, so the mode does not change how you send predictions to a deployment.
+Both modes are reached through the same endpoint, so the mode does not change how you send predictions to a deployment.
 
-!!! info "Standard and Knative mode"
+| Mode | Backed by | Autoscaler | Scale to zero |
+| ---- | --------- | ---------- | ------------- |
+| Standard | Kubernetes Deployment | [KEDA](https://keda.sh/docs/latest/concepts/) where the cluster has it (the default), else [Kubernetes HPA](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | With KEDA, for a predictor without a transformer |
+| Knative | Knative service | [Knative Pod Autoscaler (KPA)](https://knative.dev/docs/serving/autoscaling/) | Yes |
 
-    | Mode     | Backed by             | Autoscaler                                                                                                                                                                            | Scale-to-zero                                                                        |
-    | -------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-    | Standard | Kubernetes Deployment | [KEDA](https://keda.sh/docs/latest/concepts/) where the cluster has it (the default), else [Kubernetes HPA](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/) | With KEDA, for a predictor without a transformer, through the KEDA HTTP add-on        |
-    | Knative  | Knative service       | [Knative Pod Autoscaler (KPA)](https://knative.dev/docs/serving/autoscaling/)                                                                                                           | Yes                                                                                  |
+!!! warning "Knative mode is deprecated"
+    Hopsworks 5.4 removes Knative mode, so new deployments run in Standard mode.
+    Existing Knative-mode deployments keep working until you [convert them][knative-mode-deprecated].
 
-A new deployment runs in Standard mode for every model server; Knative mode is the opt-in.
 An update that leaves the mode unset keeps the stored one.
 
-The two modes are backed by different Kubernetes resources, so the mode of a deployment cannot be changed while it is running.
-Stop the deployment, change the mode, and start it again.
-Switching the mode clears the scaling settings that do not carry over and re-derives the defaults of the new mode.
+### Convert a deployment to Standard mode { #knative-mode-deprecated }
+
+Converting a Knative-mode deployment restarts it once if it is running, and leaves it stopped if it is stopped.
+It needs a role that can edit, start and stop the deployment, such as Data Owner.
+
+=== "UI"
+
+    Open the deployment's overview and click **Convert to Standard mode** in the deprecation banner.
+
+=== "Python"
+
+    The mode can only change while the deployment is stopped.
+
+    ```python
+    import hopsworks
+
+
+    project = hopsworks.login()
+    ms = project.get_model_serving()
+
+    my_deployment = ms.get_deployment("my_deployment")
+    was_running = my_deployment.is_running()
+    if was_running:
+        my_deployment.stop()
+    my_deployment.knative_mode = False
+    my_deployment.save()
+    if was_running:
+        my_deployment.start()
+    ```
+
+After the conversion:
+
+- The Knative-only scaling settings are replaced by the Standard-mode defaults, so check the [scaling configuration](#scaling-parameters).
+- A minimum of 0 instances keeps the deployment [scaling to zero when idle](#scale-to-zero-when-idle) where Standard mode supports it, and becomes 1 otherwise.
+- You can still [roll back][deployment-versions] to a version saved in Knative mode; it runs in Standard mode.
+
+!!! info "Creating a Knative-mode deployment fails"
+    From the Python SDK or the REST API, creating a deployment in Knative mode, or switching a deployment to Knative mode, fails with error `240082`.
+    Your administrator can still allow it until 5.4.
+
+!!! api "API reference"
+
+    - <code class="doc-symbol doc-symbol-method"></code> [`ModelServing.get_deployment`][hsml.model_serving.ModelServing.get_deployment]
+    - <code class="doc-symbol doc-symbol-class"></code> [`Deployment`][hsml.deployment.Deployment]
+        - <code class="doc-symbol doc-symbol-method"></code> [`is_running`][hsml.deployment.Deployment.is_running]
+        - <code class="doc-symbol doc-symbol-method"></code> [`stop`][hsml.deployment.Deployment.stop]
+        - <code class="doc-symbol doc-symbol-attribute"></code> [`knative_mode`][hsml.deployment.Deployment.knative_mode]
+        - <code class="doc-symbol doc-symbol-method"></code> [`save`][hsml.deployment.Deployment.save]
+        - <code class="doc-symbol doc-symbol-method"></code> [`start`][hsml.deployment.Deployment.start]
+
+    <a class="hops-api-cta" href="../../../../python-api/hopsworks/">Browse the full Python API :material-arrow-right:</a>
 
 ### Standard-mode autoscaler
 
@@ -36580,7 +36626,7 @@ The cluster defaults of the stabilization windows are set by the administrator i
 
 ### Knative parameters
 
-These apply to a deployment in Knative mode and are rejected in Standard mode.
+These apply to existing Knative-mode deployments and are rejected in Standard mode.
 See [scale bounds](https://knative.dev/docs/serving/autoscaling/scale-bounds/), [autoscaling concepts](https://knative.dev/docs/serving/autoscaling/autoscaling-concepts/) and [scale-to-zero](https://knative.dev/docs/serving/autoscaling/scale-to-zero/) in the Knative documentation for more details.
 
 | Parameter                     | Default | Range  | Description                                 |
@@ -37170,7 +37216,7 @@ Requests go to `<base URL>/v1/messages`, and Claude Code takes the base URL as `
 
 !!! info "Deployments the LLM Gateway does not serve"
 
-    - A deployment in Knative mode.
+    - A deployment in Knative mode, until it is [converted to Standard mode][knative-mode-deprecated].
     - A deployment that scales to zero when idle (a minimum of 0 instances), or that autoscales on concurrency or requests per second.
     - Every deployment of a project with a started deployment named `v1`.
 
@@ -38779,7 +38825,7 @@ cat > my-agent-task.json <<EOF
   "type": "agentJobConfiguration",
   "appName": "data-quality-check",
   "prompt": "Check all feature groups for nulls and report findings",
-  "model": "claude-sonnet-4-5",
+  "model": "claude-sonnet-5-5",
   "maxTurns": 25,
   "permissionPreset": "READ_ONLY",
   "refs": [
@@ -38812,7 +38858,7 @@ fields are:
 | `prompt` | string | yes | - | The task |
 | `provider` | string | no | `"claude"` | `"claude"` or `"codex"` |
 | `cliArgs` | string | no | - | Extra codex CLI flags (codex only) |
-| `model` | string | no | `claude-sonnet-4-5` | Provider-specific model ID |
+| `model` | string | no | `claude-sonnet-5-5` | Provider-specific model ID |
 | `maxTurns` | int | no | 50 | Claude only |
 | `maxBudgetUsd` | float | no | - | Claude only, max 100 |
 | `permissionPreset` | string | no | `READ_ONLY` | `READ_ONLY` / `OPERATOR` / `FULL` |
@@ -38982,6 +39028,81 @@ A framework name Hopsworks does not know is recorded as `custom`, and a package 
 On a redeploy that passes neither, the framework follows the code when it names one and is otherwise kept, and the chat contract is kept.
 So a framework changed in the UI is replaced on the next such redeploy when the code names a different one: to change the framework, change it in the code or pass `framework=`.
 `hops agent info` shows both.
+
+### Use Hopsworks skills in an agent
+
+Choose from the playbooks packaged with the deployment’s installed `hopsworks` library.
+`AgentApp` makes all packaged skills available by default, whatever the agent's framework.
+Choose a subset with `platform_skills=["hops-data-discovery", "hops-analytics"]`, or turn them off with `platform_skills="none"`.
+For example, an agent with its own SQL tool can omit `hops-trino-sql`.
+You can also set `HOPSWORKS_AGENT_SKILLS` in the agent's environment to `all`, `none`, or comma-separated skill names.
+The environment setting accepts spaces and trailing commas, and a blank value selects all skills, the default.
+An explicit selection in `platform_skills` takes precedence.
+If the default selection cannot be prepared, the agent logs a warning and starts without the packaged skills.
+An unknown skill name in the argument or environment stops startup and the error lists the valid names.
+An explicit selection also reports a startup error if its files cannot be prepared.
+The separate `AgentApp(skills=...)` argument describes capabilities advertised in the A2A Agent Card.
+
+Use `claude-agent-sdk` 0.1.62 or later with the app’s `claude_options()` helper.
+Open a client inside the handler so each request gets its own Claude session.
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient, ResultMessage
+from hopsworks_agents.protocol import AgentApp
+
+
+agent_app = AgentApp(framework="claude_agents", platform_skills=["hops-data-discovery"])
+options = ClaudeAgentOptions(
+    **agent_app.platform_skills.claude_options(),
+    allowed_tools=["Bash(hops *)"],
+)
+
+
+@agent_app.chat
+async def chat(request):
+    async with ClaudeSDKClient(options=options) as client:
+        await client.query(request.text)
+        async for message in client.receive_response():
+            if (
+                isinstance(message, ResultMessage)
+                and not message.is_error
+                and message.result
+            ):
+                return message.result
+    raise RuntimeError("Claude finished without an answer.")
+```
+
+The helper sets `setting_sources=["project"]`, supplies the additional skill directory through `add_dirs`, and passes `skills="all"` to enable the SDK’s Skill tool for discovered skills.
+Only the selected packaged skills are registered with Claude.
+Their supporting files and linked playbooks are readable in the additional directory.
+The staged entries retain their names and descriptions and grant no tool permissions of their own.
+Skill selection controls which packaged instructions Claude discovers.
+The example’s Bash rule authorizes `hops` commands under the deployment’s API key.
+Narrow that rule to the commands your agent should run.
+Project-owned skills, including copies installed by `hops skills install --agent claude`, keep their own tool settings and remain discoverable even with `platform_skills="none"`.
+
+LangGraph, LlamaIndex, OpenAI Agents and custom agents get the same selection, controlled by the same `platform_skills` argument.
+These frameworks have no loader for skill folders, so the agent wires them in itself.
+Append `agent_app.platform_skills.catalogue()` to the system prompt and register `agent_app.platform_skills.read_skill` as a tool.
+Call `read_skill(name)` for the instructions or supply a text file path relative to the named skill, such as `read_skill("hops-analytics", "references/silver-tasks.md")`.
+The reader accepts files inside that skill and other packaged playbooks its Markdown links to.
+Register the operations your agent supports with the framework too.
+For example, a discovery agent can expose a tool that runs `subprocess.run(["hops", "fg", "list"], capture_output=True, text=True, check=True, timeout=30).stdout`.
+
+An entrypoint with its own web server can use `DeploymentSkills` directly from `hopsworks_agents.protocol.skills`.
+Construct it once per worker after any server fork, for example `skills = DeploymentSkills(framework="claude_agents")`, and keep that object alive as long as its clients use the temporary skill directory.
+
+Inside the serving pod, `hops` detects `REST_ENDPOINT` and `SECRETS_DIR` and logs in through the internal SDK client.
+The client reads a mounted `token.jwt` when present and otherwise reads `api.key` from the same directory.
+Agent deployments mount their own API key at `/keys/api.key` and supply the project identity and certificate material.
+Run `hops job list` in the agent container to check authenticated access without entering a personal key or running `hops setup`.
+
+!!! api "API reference"
+
+    - <code class="doc-symbol doc-symbol-method"></code> [`ModelServing.deploy_agent`][hsml.model_serving.ModelServing.deploy_agent]
+    - <code class="doc-symbol doc-symbol-docs"></code> [Claude Agent SDK for Python](https://github.com/anthropics/claude-agent-sdk-python)
+
+    <a class="hops-api-cta" href="../../../python-api/hopsworks/">Browse the full Python API :material-arrow-right:</a>
 
 ### Deploy from a Git repository
 
@@ -39546,14 +39667,14 @@ for trace in agent.traces(search="customer-7", search_field="subject", limit=20)
     - <code class="doc-symbol doc-symbol-method"></code> [`Project.get_agent_serving`][hopsworks_common.project.Project.get_agent_serving]
     - <code class="doc-symbol doc-symbol-method"></code> [`ModelServing.deploy_agent`][hsml.model_serving.ModelServing.deploy_agent]
 
-    <a class="hops-api-cta" href="../../../../python-api/hopsworks/">Browse the full Python API :material-arrow-right:</a>
+    <a class="hops-api-cta" href="../../../python-api/hopsworks/">Browse the full Python API :material-arrow-right:</a>
 
 ================================================================================
 # A2A
 Source: https://docs.hopsworks.ai/latest/user_guides/agents/a2a/
 
 ---
-description: How an agent deployment speaks A2A, the Agent2Agent protocol, so other agents and A2A clients can discover it and delegate work to it: the Agent Card, messages and tasks, streaming, artifacts, questions for a person, and calling one from Python.
+description: How an agent deployment speaks A2A, the Agent2Agent protocol, so other agents and A2A clients can discover it and delegate work to it: the Agent Card, messages and tasks, streaming, artifacts, questions for a person, where tasks are kept, who may see them, push notifications, the signed card, and calling one from Python.
 ---
 
 # A2A on Hopsworks
@@ -39575,6 +39696,7 @@ Only an agent on an image with this SDK serves a card; an agent on an older imag
 | `GET /.well-known/agent-card.json` | The Agent Card: name, skills, media types, security schemes and the interface URLs |
 | `POST /a2a` | The JSON-RPC binding: `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask` |
 | `/a2a/rest/...` | The HTTP+JSON binding of the same operations, for example `POST /a2a/rest/message:send` and `GET /a2a/rest/tasks/{id}` |
+| `GET /a2a/artifacts/{task}/{digest}` | A [large part][a2a-large-artifacts] of a task, for whoever may read the task |
 
 The routes sit under the deployment's URL, behind the same gateway as the chat routes, so an A2A client authenticates exactly as the chat panel does: `Authorization: ApiKey <serving api key>` or a bearer session token.
 The card says so in its security schemes.
@@ -39649,12 +39771,47 @@ async def chat(request, ctx):
 The first chunk of an artifact creates it; a later chunk appends to it only when sent with `append=True`, otherwise it replaces it, and `last=True` closes the artifact.
 Artifacts whose media type the caller did not accept are left out, and their names are listed under `metadata.hopsworks.dropped_artifacts` on the final status.
 
+#### Large artifacts { #a2a-large-artifacts }
+
+A stored task keeps small parts inline and large ones beside the database.
+A `raw` part larger than 256 KiB is written to the deployment's artifact storage when its task is saved.
+The stored task then carries a `url` part in its place, pointing at `/a2a/artifacts/...` under the deployment's URL, with the size and the SHA-256 digest of the bytes under `metadata.hopsworks`.
+The 2 MiB cap applies to everything a task holds, as stored: its artifacts, its history, its status and its metadata.
+When a task is larger, its largest remaining parts are stored the same way, large text and `data` parts included.
+When it still does not fit, its oldest history messages are dropped first, then the content of its largest parts is omitted and replaced by a line that gives the size, and then any metadata other than `metadata.hopsworks`.
+The task's `metadata.hopsworks` then says `truncated: true`, with the counts in `dropped_history_messages` and `omitted_parts`.
+A task that still does not fit is stored without its artifacts and history, with a status message that says so.
+An administrator can change both limits, see [cluster settings][a2a-cluster-settings].
+
+A streaming caller receives the bytes inline in the events.
+A caller that reads the task afterwards receives the URL, and fetches it with the credential it reads the task with:
+
+```python
+from a2a.types import GetTaskRequest
+
+
+async def download(client, http, task_id):
+    task = await client.get_task(GetTaskRequest(id=task_id))
+    files = {}
+    for artifact in task.artifacts:
+        for part in artifact.parts:
+            if part.WhichOneof("content") == "url":
+                response = await http.get(part.url)
+                response.raise_for_status()
+                files[artifact.name] = response.content
+    return files
+```
+
+Here `client` and `http` are the A2A client and the `httpx` client of the [Python example](#calling-an-agent-over-a2a-from-python) below.
+
 ### Questions for a person
 
 `ctx.interrupt` pauses the task as `INPUT_REQUIRED`, or as `AUTH_REQUIRED` when every open question was asked with `reason="auth_required"`.
 The questions ride in a `data` part of the status message, and the answer comes back as a message on the same task: a `data` part naming the question, `{"<interrupt id>": <payload>}`, or plain text when one question is open.
 An answer that names a question the task did not ask, or leaves one open, is refused as an invalid-params error and the task stays paused.
-A question that expired, or whose record is gone because the pod restarted or the paused task was dropped past the store's budget, fails the task, with `interrupt_expired` or `nothing_to_resume` under `metadata.hopsworks.status`.
+A question that expired, or whose record is gone, fails the task, with `interrupt_expired` or `nothing_to_resume` under `metadata.hopsworks.status`.
+A record is gone when the conversation was erased, or when the agent keeps its memory or its tasks in the process and the pod restarted.
+An agent with [memory turned on from the deployment][agent-memory] keeps its open questions in the project's database, so a paused task is answered on any replica, and after a restart.
 A task that is running the action a person approved cannot be cancelled: `CancelTask` is refused and the task finishes.
 
 Do not put a credential in a message: every message is kept in the task's history.
@@ -39665,10 +39822,241 @@ An `auth_required` question describes what is needed in its `metadata`, and the 
 A client may open a second task on a context while the first runs.
 Each turn reads the conversation as it was when the turn first read it, and the store keeps every turn's rows together, in the order the turns started.
 An agent that wants one task at a time per context sets `AgentApp(a2a=A2AConfig(serialize_context=True))`, with `from hopsworks_agents.protocol.a2a import A2AConfig`, and the next task waits as `SUBMITTED` until the running one ends or pauses.
-`A2AConfig` also takes `max_tasks` and `max_task_bytes`, the budget of the task store, and `task_store="memory"`, the only store in this release.
+`serialize_context` orders the tasks of one replica: two replicas may still each run a task on the same context.
 
-Tasks are kept in memory by the replica that runs them, so `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask` and an answer to a question must reach that replica, and `serialize_context` orders tasks within one replica only.
-An agent whose tasks are polled, cancelled or paused on a question therefore needs a deployment with one instance for now.
+## Where tasks are kept { #a2a-task-store }
+
+On a deployment, tasks are kept in the project's online database, in tables Hopsworks creates when the deployment is created or started.
+The tables are readable by the deployment's own database user and by the project's Data Owners.
+Any replica reads, lists, cancels, answers or follows (`SubscribeToTask`) a task, whichever replica ran it, and a task outlives the pod that ran it.
+A deployment with several instances needs no setting for this.
+Finished tasks are deleted after a retention period, 30 days by default, see [cluster settings][a2a-cluster-settings].
+The large parts a task kept beside the database, under `Resources/agents/a2a/` in the project, are deleted with it.
+
+An agent can choose to keep its tasks in the process instead:
+
+```python
+from hopsworks_agents.protocol import AgentApp
+from hopsworks_agents.protocol.a2a import A2AConfig
+
+
+agent_app = AgentApp(name="Churn analyst", a2a=A2AConfig(task_store="memory"))
+```
+
+Tasks are then per replica and gone with the pod, so `GetTask`, `ListTasks`, `CancelTask`, `SubscribeToTask` and an answer to a question must reach the replica that ran the task.
+Run such an agent with one instance.
+`A2AConfig(max_tasks=..., max_task_bytes=...)` is the budget of the in-memory store: finished and paused tasks count, and the oldest are dropped first.
+
+The in-memory store is only used when the author chose it.
+A deployment that cannot reach a database, and whose author did not choose memory, serves no card and no A2A routes.
+Its manifest then says `a2a: {enabled: false, reason: "no_database"}`, or `no_database_driver` when the image lacks the `agents-memory` extra of the `hopsworks` package.
+A project without an online feature store has no such database.
+
+A local run keeps tasks in the process.
+Set `HOPSWORKS_AGENT_A2A_DATABASE_URL` to an async SQLAlchemy URL, for example `sqlite+aiosqlite:///tasks.db`, to run locally with the database store.
+
+The manifest says which store is in use, as `task_store: "database"` or `task_store: "memory"` under `capabilities.custom.hopsworks.a2a`.
+
+## Who may see a task
+
+By default every holder of the deployment's credential sees every task of the deployment, the same way the conversation routes work, see [Agent Memory][agent-memory].
+
+An agent built with `memory_routes=False` is **private**:
+
+```python
+from hopsworks_agents.protocol import AgentApp
+
+
+agent_app = AgentApp(name="Support agent", memory_routes=False)
+```
+
+In a private agent a task, a conversation, its memory, its open questions and its push notification configs belong to the caller.
+The caller is the principal the gateway verified from the request's credential and passed to the agent in the `x-hopsworks-principal` header.
+This holds over A2A and over the chat routes alike.
+Private mode separates the callers of the agent's API; the tasks stay in the project's online database, as [above][a2a-task-store].
+
+- Another caller's task is answered as `TaskNotFoundError`, for `GetTask` and `CancelTask`, and `ListTasks` lists only the caller's own.
+- A new task by another caller on the same `contextId` starts an empty conversation.
+- The handler and the wire still see the plain ids; the caller is added where tasks and memory are stored.
+
+Behind the gateway a private agent refuses a request that names no caller, with HTTP `401` and the code `principal_required`.
+A local run has no gateway and treats every caller as `anonymous`.
+
+The principal is the credential's owner, so callers that share one credential are one caller.
+An application that calls the agent with one key on behalf of many people keeps those people apart itself.
+
+The manifest says `private: true` for such an agent.
+
+## A task whose replica is lost
+
+A running task holds a lease in the database, which its replica renews with a heartbeat every 10 seconds.
+The heartbeat also carries a cancel to the replica that runs the task: `CancelTask` may reach any replica, and the handler stops within one interval, with `ctx.cancelled` set.
+
+When a replica stops renewing a lease for 30 seconds, a surviving replica takes the lease, or Hopsworks does when no replica is left.
+The task then ends as `FAILED`, with this under `metadata.hopsworks` on its final status:
+
+```json
+{"status": "executor_lost", "outcome": "unknown", "retryable": true}
+```
+
+`outcome: unknown` means that nothing is known about how far the handler got.
+The caller decides whether to send the message again.
+
+A deployment that is stopped, restarted or scaled down ends its tasks in order instead.
+The replica takes no new work and gives every accepted task a drain window, 10 minutes by default, to finish.
+A task still running at the end of the window ends as `FAILED` with `status: "executor_shutdown"` and `retryable: true`.
+
+A task sent with `returnImmediately` keeps running after the caller disconnected, so nothing but its replica holds it.
+Keep at least one instance running for an agent with long detached tasks, rather than letting the deployment scale to zero while they run.
+
+An agent whose handler is safe to run twice can have a lost task run again instead of failed:
+
+```python
+from hopsworks_agents.protocol import AgentApp
+from hopsworks_agents.protocol.a2a import A2AConfig
+
+
+agent_app = AgentApp(
+    name="Churn analyst",
+    a2a=A2AConfig(idempotent=True, retry_lost_tasks=1),
+)
+```
+
+A surviving replica then runs the task again from the start, up to `retry_lost_tasks` times, with `attempt` counted in the task's metadata.
+The task stays `WORKING` until it ends or the retries run out.
+Hopsworks applies the same limit when it finds the lost task first: it hands the task back to the deployment's replicas, and fails it as `executor_lost` only when no replica takes it within 90 seconds.
+`retry_lost_tasks` needs `idempotent=True`, and such an agent needs at least one replica left to run the task again.
+
+## Push notifications
+
+A caller that does not want to hold a stream open or poll registers a webhook, and the task's events are posted to it.
+The webhook is registered with the message, as `configuration.taskPushNotificationConfig`, or later with the protocol's push notification config operations.
+
+```python
+import uuid
+
+from a2a.types import (
+    Message,
+    Part,
+    Role,
+    SendMessageConfiguration,
+    SendMessageRequest,
+    TaskPushNotificationConfig,
+)
+
+request = SendMessageRequest(
+    message=Message(
+        message_id=str(uuid.uuid4()),
+        role=Role.ROLE_USER,
+        parts=[Part(text="Build the quarterly churn report")],
+    ),
+    configuration=SendMessageConfiguration(
+        return_immediately=True,
+        task_push_notification_config=TaskPushNotificationConfig(
+            url="https://hooks.example.com/a2a/notifications",
+            token=notification_token,
+            authentication={"scheme": "Bearer", "credentials": receiver_token},
+        ),
+    ),
+)
+```
+
+Each notification is an HTTP `POST` of one event of the task, as JSON, for example `{"statusUpdate": {"taskId": "...", "contextId": "...", "status": {...}}}`.
+
+| Header | Value |
+| --- | --- |
+| `X-A2A-Notification-Token` | The `token` of the config, when one was given |
+| `Authorization` | `<scheme> <credentials>` from the config's `authentication`, when one was given |
+
+The push config is stored encrypted, with a key per deployment.
+A deployment serves push notifications only when Hopsworks gave it its encryption key.
+Otherwise its card says `pushNotifications: false` and its manifest says `push_notifications: false`.
+
+### Where a webhook may be
+
+The URL is checked when the webhook is registered and again when a notification is sent.
+A URL that is not allowed is refused at registration as an invalid-params error (`-32602`).
+
+- The URL must be HTTPS.
+- A host with a public address is allowed.
+- A host with a private address is allowed only when an administrator listed the host or its network.
+- Loopback, link-local, multicast and cloud metadata addresses are never allowed.
+- When an administrator set a list of allowed hosts, only those hosts are allowed.
+
+Both lists are [cluster settings][a2a-cluster-settings].
+The cluster's own inference gateway is always listed, so one agent deployment can notify another when the gateway is served over HTTPS.
+For that, give the push config a callback key of the receiving deployment as its credential, `{"scheme": "ApiKey", "credentials": "<callback key>"}`.
+A callback key is issued by `POST /hopsworks-api/api/project/{projectId}/serving/{servingId}/agents/callback-key`, which answers `{"key": "...", "expiresAt": "..."}`.
+The key opens only `POST /a2a/notifications` of that deployment, and expires after the task retention period.
+Redirects are not followed.
+
+### Delivery
+
+Delivery is queued, so a slow receiver does not hold the task's own stream.
+A notification times out after 10 seconds.
+It is tried again three times, after 1, 4 and 16 seconds, on a connection error or a `5xx` answer.
+It is not tried again on a redirect or a `4xx` answer.
+
+Events before the last one are best effort, and may be dropped when the receiver is slower than the task.
+The terminal event is owed until it was delivered: when the replica could not deliver it, Hopsworks does.
+A receiver may therefore see the same event twice.
+Write the receiver to tolerate duplicates, and to read the task with `GetTask` for its current state rather than rebuild it from notifications.
+
+## The extended card, and the signature
+
+`GetExtendedAgentCard` returns the card with what the agent's manifest knows, for a caller that authenticated.
+The memory tiers, the conversation and feedback endpoints, tool events and the graph are under the `agent` parameter of the [Hopsworks extension](#the-hopsworks-extension).
+The public card sets `capabilities.extendedAgentCard`, and does not carry the `agent` parameter.
+
+On a deployment the card served at the deployment's public URL carries a signature.
+Hopsworks signs the card when the deployment starts, with a key the cluster holds, and only signs a card whose interface URLs are the deployment's own.
+The cluster publishes the matching public keys as a JSON Web Key Set at `https://<hopsworks>/hopsworks-api/api/agents/jwks.json`, which needs no credential.
+The signature is ES256, and the previous key stays listed after a rotation.
+The signature's protected header names the project, the deployment and the serving id the card was signed for, as `hw_project`, `hw_deployment` and `hw_serving_id`.
+The manifest says whether the card is signed, as `signed: true` or `signed: false`; a card built for a local run is not signed.
+
+A client verifies the card with the official SDK and [PyJWT](https://pyjwt.readthedocs.io), reading the keys from the address of the cluster it trusts:
+
+```python
+import httpx
+from a2a.client import A2ACardResolver
+from a2a.utils.signing import create_signature_verifier
+from jwt import PyJWKClient
+
+base = "https://<inference-lb>/v1/<project-namespace>/<deployment>"
+headers = {"Authorization": f"ApiKey {serving_key}"}
+keys = PyJWKClient("https://<hopsworks>/hopsworks-api/api/agents/jwks.json")
+
+
+def key_for(kid, jku):
+    return keys.get_signing_key(kid)
+
+
+verify = create_signature_verifier(key_for, ["ES256"])
+
+
+async def verified_card():
+    async with httpx.AsyncClient(headers=headers) as http:
+        resolver = A2ACardResolver(http, base)
+        return await resolver.get_agent_card(signature_verifier=verify)
+```
+
+`get_agent_card` raises when the card carries no signature that verifies against the cluster's keys.
+
+## Cluster settings { #a2a-cluster-settings }
+
+An administrator sets these variables on the [Cluster Configuration][cluster-configuration] page.
+A deployment reads them when it starts, so restart a running deployment to apply a change.
+Hopsworks reads the reaper interval when it starts.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `agent_deployment_push_internal_allow` | empty | Comma-separated host names and networks (CIDR) with private addresses that agents may post notifications to, and fetch `url` parts from. The inference gateway's addresses are always included. |
+| `agent_deployment_push_allowed_hosts` | empty | Comma-separated host names. When set, a webhook is accepted only on one of these hosts. Empty means any host the rules above allow. |
+| `agent_deployment_artifact_inline_bytes` | `262144` | The size in bytes above which a `raw` part of a task is stored beside the database and served by URL. |
+| `agent_deployment_task_max_bytes` | `2097152` | The most a stored task holds inline, in bytes, all parts together. |
+| `agent_deployment_task_retention_days` | `30` | How many days a finished task is kept, with its events and its push notification configs. |
+| `agent_deployment_task_reaper_interval_ms` | `15000` | How often, in milliseconds, Hopsworks ends the tasks whose lease nobody renews and delivers the terminal notifications a replica could not. |
 
 ## Calling an agent over A2A from Python
 
@@ -39706,8 +40094,15 @@ The base URL is the one the deployment page shows under *A2A*, and the key is an
 
 ## What this release covers
 
-Tasks are kept in memory, per replica, and dropped oldest first past a count and a byte budget; the manifest says `task_store: memory` under `capabilities.custom.hopsworks.a2a`, and `a2a: {enabled: false, reason: "sdk_missing"}` when the `a2a-sdk` package is not installed.
-Push notifications, card signatures, gRPC, per-agent hostnames and a client for calling other agents from a handler are not in this release.
+The manifest describes the agent's A2A face under `capabilities.custom.hopsworks.a2a`: the bindings, `task_store`, `private`, `push_notifications`, `extended_card`, `signed`, `serialize_context` and `retry_lost_tasks`.
+It says `a2a: {enabled: false, reason: "sdk_missing"}` when the `a2a-sdk` package is not installed, and `reason: "no_database"` when the deployment has [no database for its tasks][a2a-task-store].
+gRPC, per-agent hostnames and a client for calling other agents from a handler are not in this release.
+
+!!! note "Not yet available"
+
+    - Completing an OAuth authorization that an agent asked for with `AUTH_REQUIRED` through a Hopsworks callback.
+    - Callback keys on clusters whose inference gateway is Envoy Gateway.
+    - Tooling to rotate the card signing key.
 
 ## The Hopsworks extension
 
@@ -40897,6 +41292,7 @@ The Anthropic `count_tokens` operation answers `422`, which Claude Code does not
 
 The LLM Gateway serves a deployment when the cluster has it and both its project and deployment [switches][rest-api-llm-gateway] are on.
 A deployment in Knative mode or one that scales to zero is not served by it.
+To have a Knative-mode deployment served, [convert it to Standard mode][knative-mode-deprecated].
 
 ### Direct { #coding-agents-direct }
 
@@ -41451,6 +41847,8 @@ Save the following document as `policy.json`, replacing BUCKET_NAME, REGION, and
 }
 ```
 
+To install from an Amazon ECR pull-through cache, first add the statement from [Pull-through cache on Amazon ECR][private-registry-ecr-pull-through] to `policy.json`, because the nodes create the cache's repositories when they pull an image.
+
 Create the policy:
 
 ```bash
@@ -41462,6 +41860,8 @@ Because the Helm values do not store any S3 access keys, Hopsworks and HopsFS re
 Attaching this policy to the node group (Step 1.4) is therefore how Hopsworks is granted access to S3 and ECR: no access key or secret is stored in Kubernetes.
 
 ### Step 1.4: Create the EKS cluster using eksctl
+
+For a cluster whose nodes have no internet access, with a private API endpoint and internal load balancers, read [Private EKS clusters][aws-private-cluster] before creating it: it changes this step and some of the later ones.
 
 When creating the cluster with eksctl, the following are required in the cluster configuration file (`eksctl.yaml`):
 
@@ -41581,6 +41981,8 @@ managedNodeGroups:
 
 - The head group needs at least five nodes and the database group at least two: the chart runs five HopsFS DataNodes and two RonDB data nodes by default, each on a node of its own.
 - CoreDNS and the AWS Load Balancer Controller do not tolerate the two taints, so they run on the worker nodes.
+- The node groups keep the number of nodes they start with: to add worker nodes when jobs, notebooks and deployments need them, see [AWS - Autoscaling with Karpenter][aws-karpenter].
+- Before a Kubernetes upgrade, read [AWS - Kubernetes upgrades][aws-kubernetes-upgrade]: the node group with the RonDB data nodes is updated in place or replaced, depending on how long a data node takes to restart.
 
 Create the EKS cluster:
 
@@ -41788,7 +42190,7 @@ prometheus:
 
 RonDB and OpenSearch back up automatically to the S3 bucket, which is why versioning must be enabled on it (Step 1.1).
 Kubernetes-resource backups instead use Velero, which requires a separate installation, so they are disabled above (`hopsworks.velero.backup.enabled: false`) to keep the chart's Velero prerequisite check from failing the install.
-To enable them, follow the [Disaster Recovery guide][disaster-recovery] to install Velero with the AWS plugin.
+To enable them, follow the [Disaster Recovery guide][disaster-recovery] to install Velero with the AWS plugin, then set `hopsworks.velero.backup.enabled` to `true`.
 
 The `awsregcred` Docker registry secret referenced above is generated by the chart, because `cloudProvider` is `AWS` and `credHelper.enabled` is `true`.
 You do not create it manually (unlike on Azure, where the credential helper is not available).
@@ -41806,11 +42208,14 @@ kserve:
 
 ### Step 2.4: Install the Helm chart
 
+To pull the images from your own registry or an Amazon ECR pull-through cache, install as described in [Private registries and air-gapped installs][private-registry] instead, which writes a registry values file and installs from the unpacked chart.
+Otherwise, install from the Hopsworks Helm repository:
+
 ```bash
 helm install hopsworks hopsworks/hopsworks --namespace hopsworks --values values.aws.yaml --timeout=3600s
 ```
 
-With the [dedicated node groups][eks-dedicated-node-groups], add `--values` with the file that holds the values of [Dedicated node pools][dedicated-node-pools].
+With the [dedicated node groups][eks-dedicated-node-groups], add `--values` with the file that holds the values of [Dedicated node pools][dedicated-node-pools] to either install command.
 
 A first install pulls and syncs large base images and provisions stateful services, so allow up to an hour to complete; the chart's own deployment examples use `--timeout=3600s`.
 A Helm timeout does not roll back the release, the deployment keeps reconciling in the background, so if it times out, track progress with kubectl rather than reinstalling:
@@ -41834,7 +42239,7 @@ Get the address of the application load balancer created for the Ingress:
 kubectl get ingress -n hopsworks
 ```
 
-The `ADDRESS` column shows the load balancer DNS name, for example `k8s-hopsworks-xxxxxxxxxx.REGION.elb.amazonaws.com`.
+The `ADDRESS` column shows the load balancer DNS name, for example `k8s-hopswork-hopswork-xxxxxxxxxx-xxxxxxxxxx.REGION.elb.amazonaws.com`.
 If `ADDRESS` is empty, wait a minute and retry, because the controller provisions the load balancer asynchronously.
 
 In your DNS provider, create a record mapping `HOST_DOMAIN` to this load balancer DNS name (a CNAME on most providers, or an alias/A record to the load balancer in Route 53).
@@ -41893,7 +42298,11 @@ The exact value paths are:
 - `hopsfs.datanode.loadBalancer.enabled` (datanode)
 - `trino.externalLoadBalancer.enabled` (only when Trino is enabled, the default)
 
+With the default Service type of its Istio ingress gateway, model serving adds one more load balancer, as described in [Model Serving Ingress Gateway][model-serving-ingress-gateway].
+It does not read `global._hopsworks.externalLoadBalancers.annotations` either, and the chart has no value for its annotations, so the AWS Load Balancer Controller creates it with the scheme `internal`.
+
 Other load balancer providers are also supported by providing the appropriate controller, class, and annotations.
+To put the services behind one load balancer that you create yourself, see [Shared load balancers on AWS][shared-load-balancers].
 
 ### Ingress
 
@@ -41925,6 +42334,50 @@ After the Ingress is provisioned, find the load balancer hostname with `kubectl 
 By default a set of cluster roles is provisioned.
 If you don't have permissions to provision cluster roles or cluster role bindings, reach out to your Kubernetes administrator and provide the appropriate resource names as values in the values file.
 
+## Remove the installation { #aws-remove-installation }
+
+Read [Before you uninstall][uninstall-before] and back up what you need first, because the uninstall deletes the data volumes; [Uninstalling Hopsworks][uninstalling-hopsworks] describes what it deletes and what stays.
+Uninstall the chart while the cluster and the AWS Load Balancer Controller still run, because the chart's hooks delete the data volumes and the controller deletes the load balancers it created.
+`helm uninstall` acts on the current kubectl context, so check first that it is this cluster; for a context that eksctl wrote, the first command prints `<user>@CLUSTER_NAME.REGION.eksctl.io`:
+
+```bash
+kubectl config current-context
+helm uninstall hopsworks --namespace hopsworks --timeout=900s
+```
+
+Wait until no load balancer of the cluster is left, which is when this command prints nothing:
+
+```bash
+aws resourcegroupstaggingapi get-resources --tag-filters Key=elbv2.k8s.aws/cluster,Values=CLUSTER_NAME --resource-type-filters elasticloadbalancing:loadbalancer --query 'ResourceTagMappingList[].ResourceARN' --output text --region REGION --profile PROFILE
+```
+
+If a load balancer is still listed after a few minutes, read the controller's log with `kubectl -n kube-system logs deployment/aws-load-balancer-controller` before you go on, because the controller goes with the cluster and nothing deletes the load balancer after that.
+
+Delete the `HOST_DOMAIN` record you created in Step 3.1, because it points at the deleted application load balancer.
+Then delete the cluster, and after it the IAM policy, which cannot be deleted while the cluster's node role holds it:
+
+```bash
+eksctl delete cluster --name CLUSTER_NAME --region REGION --profile PROFILE --wait
+aws --profile PROFILE iam delete-policy --policy-arn arn:aws:iam::ECR_AWS_ACCOUNT_ID:policy/POLICY_NAME
+```
+
+Delete the ECR repository, which with `--force` also deletes the project images Hopsworks pushed to it.
+Delete the ACM certificate only if you created it in Step 1.7 for this installation alone, with `CERTIFICATE_ARN` the ARN you noted there, because other load balancers or services may use a shared one:
+
+```bash
+aws --profile PROFILE ecr delete-repository --repository-name NAMESPACE/hopsworks-base --force --region REGION
+aws acm delete-certificate --certificate-arn CERTIFICATE_ARN --region REGION --profile PROFILE
+```
+
+If you installed from an Amazon ECR pull-through cache, also remove the cache, as described in [Remove the pull-through cache][private-registry-ecr-remove].
+
+The S3 bucket holds the project data and the RonDB and OpenSearch backups, so delete it last, and only when you no longer need them.
+Because versioning is on, empty it first, including all object versions and delete markers, for example with **Empty** in the S3 console, then delete it:
+
+```bash
+aws s3 rb s3://BUCKET_NAME --region REGION --profile PROFILE
+```
+
 ## Next steps
 
 Check out our other guides for how to get started with Hopsworks and the Feature Store:
@@ -41932,6 +42385,675 @@ Check out our other guides for how to get started with Hopsworks and the Feature
 - Get started with the [Hopsworks Feature Store](https://colab.research.google.com/github/logicalclocks/hopsworks-tutorials/blob/master/quickstart.ipynb){:target="_blank"}
 - Follow one of our [guides](../../user_guides/index.md)
 - To pull the Hopsworks images from your own registry instead of `docker.hops.works`, see [Private registries and air-gapped installs][private-registry].
+- To give some projects an online feature store of their own, see [Satellite clusters][satellite-clusters].
+
+================================================================================
+# AWS - Private EKS Clusters
+Source: https://docs.hopsworks.ai/latest/setup_installation/aws/private_cluster/
+
+# AWS - Private EKS clusters { #aws-private-cluster }
+
+## Introduction
+
+This guide adapts the [AWS getting started guide][aws-getting-started-with-eks] to a private cluster:
+
+- the nodes have no route to the internet, and reach AWS through VPC endpoints;
+- the Kubernetes API endpoint is private, so only machines in the VPC or connected to it reach it;
+- every load balancer is internal, so only clients in the VPC or connected to it reach Hopsworks.
+
+It lists only what changes from the getting started guide, which you follow for everything else.
+It assumes a VPC with private subnets in at least two availability zones.
+
+## Network { #aws-private-cluster-network }
+
+Create these VPC endpoints in the VPC, with private DNS names enabled on the interface endpoints, before you create the cluster.
+The nodes and the AWS controllers call these services, and without an endpoint the call goes nowhere.
+
+| Endpoint | Type | Needed for |
+| --- | --- | --- |
+| `com.amazonaws.REGION.ec2` | Interface | Nodes joining, the VPC CNI, the EBS CSI driver, the AWS Load Balancer Controller |
+| `com.amazonaws.REGION.ecr.api`, `com.amazonaws.REGION.ecr.dkr` | Interface | Image pulls from Amazon ECR |
+| `com.amazonaws.REGION.s3` | Gateway | Image layers from Amazon ECR, the Hopsworks bucket, Velero backups |
+| `com.amazonaws.REGION.sts` | Interface | IAM roles for service accounts, such as the EBS CSI driver's |
+| `com.amazonaws.REGION.elasticloadbalancing` | Interface | The AWS Load Balancer Controller |
+| `com.amazonaws.REGION.eks` | Interface | Calls to the EKS API from the VPC, such as by eksctl |
+| `com.amazonaws.REGION.eks-auth` | Interface | EKS Pod Identity, when you use it |
+| `com.amazonaws.REGION.oidc-eks` | Interface | Setting up IAM roles for service accounts from inside the VPC |
+| `com.amazonaws.REGION.ssm` | Interface | AMI lookups through SSM parameters, such as Karpenter's |
+| `com.amazonaws.REGION.ssmmessages` | Interface | Session Manager, when you reach the cluster through it ([Cluster and access][aws-private-cluster-access]) |
+| `com.amazonaws.REGION.ec2messages` | Interface | Session Manager with older SSM Agent versions, in regions that offer it |
+| `com.amazonaws.REGION.sqs` | Interface | Karpenter's interruption queue, when you use Karpenter |
+| `com.amazonaws.REGION.logs` | Interface | Node or pod logs sent to Amazon CloudWatch Logs |
+
+- Associate the S3 gateway endpoint with the route tables of the private subnets.
+  If you give the endpoint a policy of your own, it must allow the Hopsworks bucket and `arn:aws:s3:::prod-REGION-starport-layer-bucket/*`, where Amazon ECR keeps image layers, or nodes authenticate to Amazon ECR and then fail to download the layers.
+- The VPC needs DNS support and DNS hostnames enabled, so that the endpoints' private names resolve.
+- The security group of the interface endpoints admits the nodes and pods on port 443.
+- The AWS documentation lists the endpoints for other AWS services in [Deploy private clusters with limited internet access](https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html).
+
+## Cluster and access { #aws-private-cluster-access }
+
+With a private API endpoint, `kubectl`, `helm` and eksctl work only from a machine that reaches the endpoint: one in the VPC, or one connected to it over a VPN, VPC peering or AWS Direct Connect.
+That machine also needs to resolve the endpoint's name, the cluster's security group must admit it on port 443, and its IAM principal needs an access entry on the cluster.
+eksctl and the IAM steps of the getting started guide call AWS APIs that the endpoints above do not cover, such as AWS CloudFormation and IAM, so run them from a machine that reaches those APIs.
+The same machine installs Hopsworks, so stage on it the charts that the getting started guide downloads (the Hopsworks chart and the AWS Load Balancer Controller's chart), with `helm pull` on a machine with internet access, when it has none.
+
+Without a network path into the VPC, AWS Systems Manager Session Manager forwards a local port to the endpoint through an instance in a private subnet.
+The instance needs an instance profile with `AmazonSSMManagedInstanceCore`, and the VPC the `ssm` and `ssmmessages` endpoints, and `ec2messages` where the region offers it.
+`ENDPOINT_HOST` is the cluster's endpoint without `https://`, from `aws eks describe-cluster --name CLUSTER_NAME --query cluster.endpoint`.
+Start the forwarding in one terminal and leave it running:
+
+```bash
+aws ssm start-session --target INSTANCE_ID \
+  --document-name AWS-StartPortForwardingSessionToRemoteHost \
+  --parameters "host=ENDPOINT_HOST,portNumber=443,localPortNumber=8443"
+```
+
+In a second terminal, point a copy of the kubeconfig at the local port and keep the endpoint's name for TLS:
+
+```bash
+cp ~/.kube/config kubeconfig-tunnel
+export KUBECONFIG=$PWD/kubeconfig-tunnel
+kubectl config set-cluster "$(kubectl config view --minify -o jsonpath='{.clusters[0].name}')" \
+  --server=https://localhost:8443 --tls-server-name=ENDPOINT_HOST
+kubectl get nodes
+```
+
+In the getting started guide's `eksctl.yaml`, add the private cluster settings and your private subnets, and set `privateNetworking: true` on every node group:
+
+```yaml
+privateCluster:
+  enabled: true
+  skipEndpointCreation: true
+
+vpc:
+  subnets:
+    private:
+      REGION_ZONE_A:
+        id: SUBNET_ID_A
+      REGION_ZONE_B:
+        id: SUBNET_ID_B
+
+managedNodeGroups:
+  - name: ng-1
+    privateNetworking: true
+    # the rest of the node group as in the getting started guide
+```
+
+- `skipEndpointCreation: true` uses the endpoints you created, because eksctl's own set lacks some that Hopsworks needs, such as `elasticloadbalancing`.
+- eksctl creates the cluster with both public and private API access and switches public access off only once creation is complete, as described in [eksctl fully private clusters](https://docs.aws.amazon.com/eks/latest/eksctl/eks-private-cluster.html).
+  If the API endpoint must never be public, create the cluster with a tool that sets private access only from the start, and apply the node group settings of the getting started guide.
+- If you use custom security groups for the nodes, the control plane must reach the nodes on the ports the pods listen on, because admission webhooks run in pods.
+
+## Images { #aws-private-cluster-images }
+
+The nodes pull every image from Amazon ECR, through the endpoints.
+Follow [Pull-through cache on Amazon ECR][private-registry-ecr-pull-through] for the Hopsworks images, with one change: let the cache rule mirror the whole of Amazon ECR Public, so that it also serves the images of the AWS Load Balancer Controller and Karpenter, which AWS publishes there:
+
+```bash
+aws ecr create-pull-through-cache-rule --ecr-repository-prefix ecr-public --upstream-registry ecr-public --upstream-registry-url public.ecr.aws --region REGION --profile PROFILE
+```
+
+- With this rule, `REGISTRY` for the Hopsworks images is `ECR_AWS_ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/ecr-public/c8w3j7u1`, and the node role needs `ecr:CreateRepository` and `ecr:BatchImportUpstreamImage` on `arn:aws:ecr:REGION:ECR_AWS_ACCOUNT_ID:repository/ecr-public/*`.
+- The AWS Load Balancer Controller's image is `ECR_AWS_ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/ecr-public/eks/aws-load-balancer-controller`, which its chart takes as `image.repository`.
+- A VPC without an internet route cannot fetch an image through the cache on its first pull, as AWS documents, so pull every image once through the cache from a machine with internet access before you install the controllers and Hopsworks: the images of the controllers, every image in [Images to mirror][private-registry-images], and Velero's when you enable backups.
+  Do it again for the new images of every upgrade.
+- The repository for project environment images, `NAMESPACE/hopsworks-base` in the getting started guide, stays a repository of its own: Hopsworks pushes to it, while the node role only reads and imports through the cache.
+- The EKS add-ons, such as the VPC CNI, CoreDNS and the EBS CSI driver, come from AWS's own registry in your region, through the same endpoints.
+
+## Node pools { #aws-private-cluster-node-pools }
+
+- Hopsworks pods use the node role to reach Amazon S3 and Amazon ECR, through the instance metadata service.
+  Their requests pass one extra network hop, so the nodes need IMDSv2 with a hop limit of at least 2.
+  Check it on the nodes of each node group:
+
+    ```bash
+    aws ec2 describe-instances --filters Name=tag:eks:nodegroup-name,Values=NODE_GROUP --query 'Reservations[].Instances[].MetadataOptions.[HttpTokens,HttpPutResponseHopLimit]' --region REGION --profile PROFILE
+    ```
+
+- Managed node groups, as in the getting started guide, are the simplest layout.
+  If you add Karpenter, as described in [AWS - Autoscaling with Karpenter][aws-karpenter], use it for the compute pool only, and keep CoreDNS, the AWS Load Balancer Controller and Karpenter itself on managed node groups, because they must run before Karpenter can create a node.
+  On a private cluster, Karpenter also needs `settings.isolatedVPC: true`, because the AWS pricing API it calls is not among the endpoints above, and its nodes need the same hop limit and the node policy of the getting started guide.
+- Keep the RonDB data nodes on managed node groups with nodes in every availability zone that holds one of their volumes, because an EBS volume cannot move to another zone.
+
+## Load balancers, DNS and certificates { #aws-private-cluster-load-balancers }
+
+Install the AWS Load Balancer Controller from the staged chart, with its image from your registry and its Shield and WAF integrations off, because those services have no VPC endpoint:
+
+```bash
+helm install aws-load-balancer-controller aws-load-balancer-controller-VERSION.tgz -n kube-system --set clusterName=CLUSTER_NAME --set region=REGION --set vpcId=VPC_ID --set image.repository=ECR_AWS_ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/ecr-public/eks/aws-load-balancer-controller --set enableShield=false --set enableWaf=false --set enableWafv2=false
+```
+
+Then make every load balancer of the getting started guide's values internal, in a values file of its own passed after `values.aws.yaml`:
+
+```yaml
+global:
+  _hopsworks:
+    externalLoadBalancers:
+      annotations:
+        service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+
+hopsworks:
+  ingress:
+    annotations:
+      alb.ingress.kubernetes.io/scheme: internal
+
+rondb:
+  rondb:
+    meta:
+      mysqld:
+        externalLoadBalancer:
+          annotations:
+            service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+      rdrs:
+        externalLoadBalancer:
+          annotations:
+            service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+```
+
+- The `global` annotation also reaches Kafka's load balancers.
+  The model serving gateway's load balancer takes no annotations from the values, so the controller creates it with its default scheme, `internal`.
+- The controller places internal load balancers in the subnets tagged `kubernetes.io/role/internal-elb` with value `1`, as described in [Subnet auto-discovery](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/deploy/subnet_discovery/).
+  Tag the private subnets, or name them in the `alb.ingress.kubernetes.io/subnets` and `service.beta.kubernetes.io/aws-load-balancer-subnets` annotations.
+- To put the services behind one internal load balancer that you create yourself, follow [Shared load balancers on AWS][shared-load-balancers] instead of the `global` and `rondb` part above.
+  The UI and REST API stay behind the Ingress in both cases, so keep its `internal` scheme.
+- Point `HOST_DOMAIN` at the internal application load balancer in a private hosted zone of Amazon Route 53, or in your own DNS.
+- An ACM certificate requested with DNS validation needs its validation record in public DNS, which a private-only domain does not have.
+  For such a domain, use a certificate from a private certificate authority, or import one into ACM in the cluster's region, and make the clients trust its issuer.
+
+## CoreDNS and Consul { #aws-private-cluster-coredns }
+
+Hopsworks services find each other through Consul, and by default the chart adds a block that forwards Consul names to Consul into the `coredns` ConfigMap.
+On EKS with the CoreDNS add-on, the add-on owns that configuration: an update of the add-on that overwrites its configuration removes the block, and Consul names stop resolving until the block is added again.
+An upgrade with the chart's [CoreDNS configuration hook][upgrade-coredns-hook] tries to add it, but goes on when it cannot, so check the `Corefile` after it.
+To keep the block through add-on updates, give Consul's DNS Service a fixed address and put the block in the add-on's own configuration, before you install Hopsworks:
+
+1. Choose an unused address in the cluster's Service address range, which `aws eks describe-cluster --name CLUSTER_NAME --query cluster.kubernetesNetworkConfig.serviceIpv4Cidr` prints, and check that no Service has it:
+
+    ```bash
+    kubectl get services -A -o jsonpath='{.items[*].spec.clusterIP}' | tr ' ' '\n' | grep -x CONSUL_DNS_ADDRESS
+    ```
+
+    On a cluster where Hopsworks already runs, use the address of its Consul DNS Service instead, because a Service's address cannot change:
+
+    ```bash
+    kubectl get service hopsworks-consul-dns -n hopsworks -o jsonpath='{.spec.clusterIP}'
+    ```
+
+2. Read the add-on's current `Corefile` with `kubectl get configmap coredns -n kube-system -o jsonpath='{.data.Corefile}'`, and write `coredns.yaml` with that `Corefile`, unchanged, in place of the comment line, followed by the Consul block:
+
+    ```yaml
+    corefile: |
+      # the current Corefile
+      consul:53 {
+          errors
+          cache 30
+          forward . CONSUL_DNS_ADDRESS
+      }
+    ```
+
+    An update replaces the add-on's whole configuration, so also copy into `coredns.yaml` any other settings the add-on has, which `aws eks describe-addon --cluster-name CLUSTER_NAME --addon-name coredns --query addon.configurationValues` prints.
+3. Apply it to the add-on, and wait until the update is done:
+
+    ```bash
+    aws eks update-addon --cluster-name CLUSTER_NAME --addon-name coredns --configuration-values file://coredns.yaml --resolve-conflicts OVERWRITE --region REGION --profile PROFILE
+    aws eks wait addon-active --cluster-name CLUSTER_NAME --addon-name coredns --region REGION --profile PROFILE
+    ```
+
+    On a cluster where Hopsworks already runs, the chart wrote the `Corefile` itself, and an update that does not overwrite it can fail on that conflict.
+    Overwriting is safe here, because `coredns.yaml` holds the whole `Corefile`.
+
+4. Add to the values file of the private cluster:
+
+    ```yaml
+    consul:
+      autoConfigureCoreDNS: false
+      consul:
+        dns:
+          clusterIP: CONSUL_DNS_ADDRESS
+    ```
+
+With `autoConfigureCoreDNS: false` the chart leaves CoreDNS alone, so from then on the add-on's configuration is the only place the block lives: keep it in every later update of the add-on.
+On a cluster where Hopsworks already runs with the default setting, the `Corefile` you read in step 2 already holds the chart's Consul block: leave that block out, because two blocks for the same zone stop CoreDNS from loading its configuration.
+
+## Downloads at run time { #aws-private-cluster-downloads }
+
+Hopsworks itself runs from the images in your registry, but some features download at run time:
+
+- Project Python environments install packages from a Python package index, by default PyPI.
+  Point them at a mirror reachable from the VPC, which environment builds then use instead of any other index:
+
+    ```yaml
+    hopsworks:
+      dockerImage:
+        pypi:
+          global_parameters:
+            index-url: https://PYPI_MIRROR/simple
+    ```
+
+    The library search of the Hopsworks UI reads the index from the `pypi_simple_endpoint` and `pypi_rest_endpoint` variables of the [cluster configuration][cluster-configuration-variables-reference], which point at PyPI by default.
+- Custom commands in an environment, such as `apt-get`, and any artifact URL you configure need their sources reachable from the VPC, or the files staged in a reachable location.
+
+## Check { #aws-private-cluster-check }
+
+Besides the checks of the getting started guide:
+
+- The API endpoint is private only:
+
+    ```bash
+    aws eks describe-cluster --name CLUSTER_NAME --query 'cluster.resourcesVpcConfig.[endpointPrivateAccess,endpointPublicAccess]' --region REGION --profile PROFILE
+    ```
+
+    It prints `true` and `false`.
+- No route of the node subnets leads to an internet or NAT gateway.
+  The command prints the route tables of the node subnets, each with its subnets and routes, and no route may have an `igw-` or `nat-` target:
+
+    ```bash
+    aws ec2 describe-route-tables --filters Name=association.subnet-id,Values=SUBNET_ID_A,SUBNET_ID_B --query 'RouteTables[].[Associations[].SubnetId,Routes[].[DestinationCidrBlock,GatewayId,NatGatewayId]]' --region REGION --profile PROFILE
+    ```
+
+    A node subnet missing from the output has no table of its own and uses the VPC's main table: check that one too, with the filter `Name=vpc-id,Values=VPC_ID Name=association.main,Values=true`.
+
+- Every load balancer of the release has the scheme `internal`:
+
+    ```bash
+    aws elbv2 describe-load-balancers --query 'LoadBalancers[].[LoadBalancerName,Scheme]' --region REGION --profile PROFILE
+    ```
+
+- From a machine in the VPC, `https://HOST_DOMAIN` opens with a verified certificate.
+- The cluster DNS configuration holds the Consul block from the add-on's configuration:
+
+    ```bash
+    kubectl get configmap coredns -n kube-system -o jsonpath='{.data.Corefile}'
+    ```
+
+================================================================================
+# AWS - Kubernetes Upgrades
+Source: https://docs.hopsworks.ai/latest/setup_installation/aws/kubernetes_upgrade/
+
+# AWS - Kubernetes upgrades { #aws-kubernetes-upgrade }
+
+## Introduction
+
+This guide upgrades the Kubernetes version of an EKS cluster that runs Hopsworks, such as one created with the [AWS getting started guide][aws-getting-started-with-eks].
+The commands use eksctl, as that guide does.
+
+Most node groups are updated in place.
+The node groups that run RonDB data nodes need care.
+EKS moves the pods off one node at a time, and the second data node of a RonDB node group can leave its node only after the first has restarted elsewhere.
+Depending on how long a data node takes to restart, its node group is updated in place or replaced by a new one.
+
+## Before you start { #aws-kubernetes-upgrade-before }
+
+- Upgrade one minor version at a time.
+- The target version must be one that every Helm release on the cluster admits.
+  `helm show chart` prints a chart's `kubeVersion`: the Hopsworks chart 5.2 admits up to 1.37.
+  Check the controllers you installed yourself too, such as the AWS Load Balancer Controller, and read the Kubernetes sections of the [upgrade guide][upgrade-kubernetes-137].
+- If [Karpenter][aws-karpenter] manages nodes, it runs a version that supports the target version, from its [compatibility matrix](https://karpenter.sh/docs/upgrading/compatibility/).
+- Every node runs the control plane's current version, which `kubectl get nodes` shows.
+- Every RonDB data node is started: the second command counts as many `started` data nodes as the first counts data node pods.
+  The management server also lists the unused node slots of the configuration as `not connected`, like a data node that is down, so count rather than read the list:
+
+    ```bash
+    kubectl get pods -n hopsworks -l rondbService=ndbmtd --no-headers | wc -l
+    kubectl exec -n hopsworks mgmds-0 -c mgmd -- ndb_mgm -e "all status" | grep -c ': started'
+    ```
+
+- A backup has completed, as described in [Disaster Recovery][disaster-recovery].
+
+## Order { #aws-kubernetes-upgrade-order }
+
+1. Upgrade the control plane.
+   The first command shows the plan and the second runs it:
+
+    ```bash
+    eksctl upgrade cluster --name CLUSTER_NAME --version 1.37
+    eksctl upgrade cluster --name CLUSTER_NAME --version 1.37 --approve
+    ```
+
+2. Update the add-ons to versions for the new Kubernetes version that also support the nodes still on the old one.
+   `eksctl utils describe-addon-versions --kubernetes-version 1.37 --name ADDON_NAME` lists the versions of an add-on.
+   CoreDNS must keep the block that sends the Consul domain to Consul, as described in [CoreDNS][aws-kubernetes-upgrade-coredns].
+3. Update the node groups without RonDB data nodes in place, one at a time:
+
+    ```bash
+    eksctl upgrade nodegroup --cluster CLUSTER_NAME --name NODEGROUP_NAME --kubernetes-version 1.37
+    ```
+
+    EKS adds nodes on the new version, then drains the old ones one by one.
+    A pod that a PodDisruptionBudget covers leaves only when the budget allows it.
+    With asynchronous upload of HopsFS on, a DataNode can take its whole drain budget to stop, about an hour by default as described in [Sizing the drain budget][hopsfs-drain-sizing], longer than the 15 minutes EKS waits for a node's pods.
+    Before such a node group's update, drain its DataNodes by hand, as described in [Draining a DataNode by hand][hopsfs-drain-manual].
+
+    Nodes that [Karpenter][aws-karpenter] manages are replaced as drifted once the control plane runs the new version.
+
+4. Upgrade the node groups with RonDB data nodes one at a time, in place or by replacement, as described in [RonDB data nodes][aws-kubernetes-upgrade-rondb].
+5. Run the [checks][aws-kubernetes-upgrade-check].
+
+### CoreDNS { #aws-kubernetes-upgrade-coredns }
+
+Hopsworks reaches its services by their names in the Consul domain, which CoreDNS forwards to Consul.
+
+- If the Consul block is in the configuration of the CoreDNS add-on, as on a [private EKS cluster][aws-private-cluster-coredns], an update of the add-on keeps it.
+- If the chart added it to the `coredns` ConfigMap, the default, update the add-on with conflict resolution `PRESERVE`, which keeps changes made in the cluster.
+  `OVERWRITE` removes the block, and Hopsworks then fails to resolve its services, as described in [`opensearch-index-upgrade` gets no answer][upgrade-consul-dns-missing].
+
+Check the `Corefile` right after the update:
+
+```bash
+kubectl get configmap coredns -n kube-system -o jsonpath='{.data.Corefile}'
+```
+
+It has a block for the Consul domain: `consul` with the chart's default, `consul:53` on a [private EKS cluster][aws-private-cluster-coredns].
+
+## RonDB data nodes { #aws-kubernetes-upgrade-rondb }
+
+The data nodes of each RonDB node group run as a StatefulSet, each on a Kubernetes node of its own.
+A PodDisruptionBudget of the chart keeps at least one data node of each node group available, which with the default of two data nodes per node group lets one leave at a time.
+`kubectl get pdb -n hopsworks` shows one allowed disruption for each `node-group-*` budget while every data node is started.
+A data node is ready only once the management server reports it started, which takes longer the more data it holds.
+Its volume stays in its availability zone, so a node group that runs data nodes needs nodes in the zones of their volumes.
+
+With one data node per node group, `clusterSize.activeDataReplicas: 1`, the chart creates no budget.
+Both paths below then stop RonDB while that data node restarts, so plan a maintenance window for it.
+
+!!! warning "Never on a node group with data nodes"
+    - The force update of a node group, `--force-upgrade` in eksctl, deletes pods whatever their budgets allow, which can stop every data node of a node group at once.
+    - Removing or terminating instances of the node group by hand can make the Auto Scaling group rebalance its zones and terminate another instance, one that runs a data node.
+    - A PodDisruptionBudget of your own that selects Hopsworks pods: a pod that two budgets select cannot be evicted, and the update fails.
+
+### Choosing the path { #aws-kubernetes-upgrade-rondb-path }
+
+EKS gives the pods of each old node 15 minutes to leave, and fails the update with `PodEvictionFailure` when they have not.
+The first data node of a node group leaves at once.
+Its peer can leave only after the first has restarted on a new node and is started again.
+The in-place update therefore works only when a data node restarts, its volume moved to a new node included, well within those 15 minutes.
+
+Estimate the restart from what you know of the cluster, such as the restarts during a past Hopsworks upgrade or node update.
+The management server logs each start of a data node in its cluster log, from `Start phase 0 completed`, followed by the kind of start, to `Started`:
+
+```bash
+kubectl exec -n hopsworks mgmds-0 -c mgmd -- sh -c "grep -h -e 'Start phase 0 completed' -e ': Started (' /srv/hops/mysql-cluster/log/cluster.log*"
+```
+
+An upgrade restarts one data node at a time while its peer runs, a `node restart`, which also takes over from the peer the changes made while the node was down.
+A move to a new node adds the time to detach the volume and attach it there.
+The restart takes longer as the data grows, so a past restart with less data underestimates it.
+Update in place when the estimate is well within 15 minutes, otherwise replace the node group.
+
+### In place { #aws-kubernetes-upgrade-rondb-in-place }
+
+The node group must have nodes in the zones of the data nodes' volumes, and update one node at a time, the EKS default.
+
+```bash
+eksctl upgrade nodegroup --cluster CLUSTER_NAME --name rondb --kubernetes-version 1.37
+```
+
+EKS adds nodes for the update and removes nodes when it ends, so a data node that lands on a node removed at the end moves a second time.
+When the update has finished, check that every data node is started, as in [Before you start][aws-kubernetes-upgrade-before].
+
+If the update stops with `PodEvictionFailure`:
+
+1. Wait until the update has ended, which `eksctl get nodegroup --cluster CLUSTER_NAME` shows as the node group's status.
+2. The error names the pod that did not leave.
+   `kubectl get pdb -n hopsworks` shows its budget, which allows no disruption while a data node of its node group is not ready.
+3. Wait until every data node is started again.
+4. Finish the node group by replacement.
+
+### By replacement { #aws-kubernetes-upgrade-rondb-replacement }
+
+A new node group, with a label and taint of its own, takes the data nodes, and the old node group is deleted once they have left.
+EKS evicts nothing: a change of the data nodes' placement in the Hopsworks values moves them.
+The steps use the node groups of [Optional: dedicated node groups][eks-dedicated-node-groups] and the values of [Dedicated node pools][dedicated-node-pools].
+If the data nodes share a node group with other pods, the same steps move only the data nodes to a node group of their own, and the old node group is then updated in place instead of deleted.
+
+1. Check that every data node is started, as in [Before you start][aws-kubernetes-upgrade-before], and that a backup has completed.
+2. Find the zones of the data nodes' volumes:
+
+    ```bash
+    kubectl get pv -o custom-columns='CLAIM:.spec.claimRef.name,ZONE:.spec.nodeAffinity.required.nodeSelectorTerms[0].matchExpressions[0].values[0]' | grep node-group
+    ```
+
+3. Add a node group to `eksctl.yaml` next to the old one, with a name, label and taint of its own, nodes in those zones, and as many nodes as data nodes:
+
+    ```yaml
+      - name: rondb2
+        amiFamily: AmazonLinux2023
+        instanceType: m6i.xlarge
+        availabilityZones: [ZONE_A, ZONE_B]
+        minSize: 2
+        maxSize: 2
+        desiredCapacity: 2
+        volumeSize: 100
+        labels:
+          node: RonDB2
+        taints:
+          - key: node
+            value: RonDB2
+            effect: NoSchedule
+        # the rest as the old node group: iam, and privateNetworking on a private cluster
+    ```
+
+    Copy the other settings of the old node group, such as its IAM and, on a [private EKS cluster][aws-private-cluster], `privateNetworking: true`.
+    Set `metadata.version` in the file to the new version, `"1.37"`: eksctl creates the node group on that version, and only warns when the control plane runs another.
+    Then create it:
+
+    ```bash
+    eksctl create nodegroup -f eksctl.yaml --include rondb2
+    ```
+
+    The EC2 quotas of the account must allow both node groups at once.
+
+4. In the release's values, the file of [Dedicated node pools][dedicated-node-pools] when you use it, point both data node settings at the new label:
+
+    ```yaml
+    rondb:
+      rondb:
+        nodeSelector:
+          ndbmtd:
+            node: RonDB2
+        tolerations:
+          ndbmtd:
+            - key: "node"
+              operator: "Equal"
+              value: "RonDB2"
+              effect: "NoSchedule"
+    ```
+
+    Keep the change in that file: a later `helm upgrade` with the old label moves the data nodes back, or leaves them pending once the old node group is gone.
+
+5. Check again that every data node is started, then run `helm upgrade` with the chart version of the release and the same values files, in the same order, as its last install or upgrade.
+   Give it a `--timeout` long enough for every data node to restart.
+   The data nodes of a node group move one at a time, each after the previous one has started, and their volumes move with them.
+   With more than one RonDB node group, one data node of each moves at the same time, so each node group runs on a single copy meanwhile.
+   With sequenced rollouts on, `rondb.rondb.ndbmtdSequencedRollout.enabled`, `helm upgrade` returns before any data node moves, and a CronJob of the chart then moves the node groups one after the other: wait at step 6 until every data node runs on the new node group.
+6. Check that every data node runs on a node of the new node group and is started:
+
+    ```bash
+    kubectl get pods -n hopsworks -l rondbService=ndbmtd -o wide
+    kubectl exec -n hopsworks mgmds-0 -c mgmd -- ndb_mgm -e "all status"
+    ```
+
+7. Check that only DaemonSet pods are left on the old nodes, terminating pods included:
+
+    ```bash
+    kubectl get pods -A -o wide --field-selector spec.nodeName=NODE_NAME
+    ```
+
+8. Delete the old node group while it is still in `eksctl.yaml`, then remove it from the file:
+
+    ```bash
+    eksctl delete nodegroup -f eksctl.yaml --include rondb --approve --wait
+    ```
+
+    Without `--include`, the command selects every node group in the file.
+
+The next upgrade replaces `rondb2` by a node group with yet another label, or with `RonDB` again.
+
+## Check { #aws-kubernetes-upgrade-check }
+
+- `kubectl get nodes` shows every node on the new version.
+- Every RonDB data node is started.
+- The `Corefile` has the Consul block.
+- Every Hopsworks pod is running or completed:
+
+    ```bash
+    kubectl get pods -n hopsworks
+    ```
+
+- A Hopsworks job, such as an insert into a Feature Group, runs to the end.
+  If it fails to resolve a name in the Consul domain, look for errors forwarding to Consul in the CoreDNS logs:
+
+    ```bash
+    kubectl logs -n kube-system -l k8s-app=kube-dns --since=1h | grep consul
+    ```
+
+================================================================================
+# AWS - Autoscaling with Karpenter
+Source: https://docs.hopsworks.ai/latest/setup_installation/aws/karpenter/
+
+# AWS - Autoscaling with Karpenter { #aws-karpenter }
+
+## Introduction
+
+The node groups of the [AWS getting started guide][aws-getting-started-with-eks] keep the number of nodes they start with.
+Their minimum and maximum sizes take effect only with an autoscaler, which the guide does not install.
+[Karpenter](https://karpenter.sh) adds nodes when pods cannot be scheduled, and removes nodes that are empty or underused.
+This guide lets it manage the worker nodes, which run jobs, notebooks and model deployments.
+
+## Which nodes Karpenter manages { #aws-karpenter-scope }
+
+- Karpenter manages the worker nodes only.
+  This needs the head and database node groups of [Optional: dedicated node groups][eks-dedicated-node-groups], with the values of [Dedicated node pools][dedicated-node-pools]: without their labels and taints, any Hopsworks pod, the stateful services included, can land on a node that Karpenter creates.
+- The head and database node groups stay managed node groups.
+  Karpenter replaces nodes on its own: when their configuration no longer matches (drift), when they expire, and when it consolidates pods onto fewer nodes.
+  The RonDB data nodes and the other stateful services cannot be moved that way without warning, so their nodes change only as described in [AWS - Kubernetes upgrades][aws-kubernetes-upgrade].
+- Keep the `worker` managed node group of that section with at least two nodes.
+  It runs Karpenter itself, CoreDNS and the AWS Load Balancer Controller, which must run before Karpenter can create a node, and Karpenter's chart runs two controllers on different nodes.
+
+## Install Karpenter { #aws-karpenter-install }
+
+Install Karpenter as its guide for an existing cluster, [Migrating from Cluster Autoscaler](https://karpenter.sh/docs/getting-started/migrating-from-cas/), describes, with these choices:
+
+- A Karpenter version that supports the cluster's Kubernetes version, from the [compatibility matrix](https://karpenter.sh/docs/upgrading/compatibility/).
+- The controller on the `worker` managed node group: the guide's node affinity names the node group it runs on.
+- The policy POLICY_NAME of the getting started guide attached to the node role that Karpenter's guide creates, `KarpenterNodeRole-CLUSTER_NAME`.
+  Pods on Karpenter's nodes then reach the bucket and the ECR repository as pods on the managed node groups do.
+- On a cluster whose authentication mode is `API`, which `aws eks describe-cluster --name CLUSTER_NAME --query cluster.accessConfig.authenticationMode` prints, an access entry for that role, because such a cluster ignores the guide's `aws-auth` entry and Karpenter's nodes would not join:
+
+    ```bash
+    aws eks create-access-entry --cluster-name CLUSTER_NAME --principal-arn arn:aws:iam::ACCOUNT_ID:role/KarpenterNodeRole-CLUSTER_NAME --type EC2_LINUX
+    ```
+
+- The guide's `karpenter.sh/discovery` tag on the subnets and the security group of the node groups, so that Karpenter's nodes use the same ones.
+
+## Node class and node pool { #aws-karpenter-nodepool }
+
+Apply a node class and a node pool for the worker nodes:
+
+```yaml
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: worker
+spec:
+  role: KarpenterNodeRole-CLUSTER_NAME
+  amiSelectorTerms:
+    - alias: al2023@AMI_RELEASE
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: CLUSTER_NAME
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: CLUSTER_NAME
+  metadataOptions:
+    httpEndpoint: enabled
+    httpTokens: required
+    httpPutResponseHopLimit: 2
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 100Gi
+        volumeType: gp3
+        deleteOnTermination: true
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: worker
+spec:
+  template:
+    metadata:
+      labels:
+        node: Worker
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: worker
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["m6i.2xlarge", "m6i.4xlarge"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+      expireAfter: 720h
+      terminationGracePeriod: 48h
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 1m
+  limits:
+    cpu: "64"
+    memory: 256Gi
+```
+
+- `httpPutResponseHopLimit: 2` lets pods use the node role, for the bucket and the ECR repository, as on the managed node groups.
+  Karpenter's default of 1 keeps them from it.
+- The AMI alias names a release of the Amazon Linux 2023 EKS image, for example `al2023@v20261023`, so the nodes change only when you change the alias or the Kubernetes version.
+  `al2023@latest` replaces them whenever AWS publishes a new image.
+- The `node: Worker` label is the one of the worker nodes in [Dedicated node pools][dedicated-node-pools], and the node pool has no taint, like the `worker` node group.
+- With Kueue on, `global._hopsworks.kueue.enabled: true`, the labels also need the node labels of its ResourceFlavors, `cloud.provider.com/region: europe` for the default one, as described in [Kueue outside the Hopsworks namespace][kueue-external].
+  Kueue sets them as node selectors on the workloads it admits, and Karpenter creates nodes only with labels its node pool defines.
+- `limits` caps the CPU and memory of all the nodes Karpenter creates together.
+
+## Disruption { #aws-karpenter-disruption }
+
+When Karpenter removes or replaces a node, it evicts the pods on it:
+
+- Hopsworks marks the drivers of Spark jobs `karpenter.sh/do-not-disrupt`, so Karpenter does not consolidate a node while a Spark driver runs on it.
+  A node that has drifted is still replaced, and the driver is deleted before the node pool's `terminationGracePeriod` has passed.
+- Spark executors, Python jobs, notebooks and model deployments carry no such mark, so a running Python job or notebook session on a node that Karpenter removes is interrupted, and model deployments move to other nodes.
+
+To keep nodes with running work, as described in [Disruption](https://karpenter.sh/docs/concepts/disruption/):
+
+- `consolidationPolicy: WhenEmpty` lets Karpenter consolidate only empty nodes, while drift and expiry still replace nodes with running pods.
+- A budget under `spec.disruption.budgets` with `nodes: "0"`, a `schedule` and a `duration` stops consolidation and drift for that window every day, for example during working hours.
+- `expireAfter` replaces a node at that age whatever the budgets allow, and `Never` turns it off.
+
+## Kubernetes upgrades { #aws-karpenter-upgrades }
+
+- Before the control plane, upgrade Karpenter to a version that supports the target Kubernetes version, and move the AMI alias to a release that has an image for the target version.
+  A pinned alias selects that release's image for the control plane's version, as described in [Managing AMIs](https://karpenter.sh/docs/tasks/managing-amis/), so an older release may have none for the new one.
+- Once the control plane runs the new version, the AMI alias selects the image for that version, and Karpenter replaces its nodes as drifted, under the disruption rules above.
+  The managed node groups follow the steps of [AWS - Kubernetes upgrades][aws-kubernetes-upgrade].
+
+## Private clusters { #aws-karpenter-private }
+
+On a [private EKS cluster][aws-private-cluster-node-pools], Karpenter also needs:
+
+- `settings.isolatedVPC: true` in its values, because the AWS pricing API it calls is not among the endpoints of that page.
+- `instanceProfile` in the node class in place of `role`, with an instance profile of the node role that you create: Karpenter manages the instance profile of a `role` through the IAM API, which those endpoints do not cover either.
+- The controller's image from your registry, `controller.image.repository` set to `ECR_AWS_ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/ecr-public/karpenter/controller` with the pull-through cache of that page, and the Karpenter charts staged like the other charts.
+
+## Check { #aws-karpenter-check }
+
+```bash
+kubectl get nodepools
+kubectl get nodeclaims -o wide
+```
+
+A job or deployment that does not fit on the existing worker nodes gets a node claim, and its node joins the cluster with the label `node: Worker`.
 
 ================================================================================
 # Azure - Getting Started
@@ -42610,7 +43732,7 @@ See [Cluster Configuration][cluster-configuration] for how to view and change th
 | `admin_email` | String | `admin@hopsworks.ai` | Settings.java |
 | `agent_base_image_name` | String | `agent-job` | Settings.java |
 | `agent_default_max_turns` | Integer | `50` | Settings.java |
-| `agent_default_model` | String | `claude-sonnet-4-5` | Settings.java |
+| `agent_default_model` | String | `claude-sonnet-5-5` | Settings.java |
 | `agent_deployment_claude_login_enabled` | Boolean | `true` | Settings.java |
 | `agent_deployment_otel_cpu` | Double | `0.5` | Settings.java |
 | `agent_deployment_otel_enabled` | Boolean | `true` | Settings.java |
@@ -42817,7 +43939,7 @@ See [Cluster Configuration][cluster-configuration] for how to view and change th
 | `executions_per_job_limit` | Integer | `10000` | Settings.java |
 | `executions_ttl_days` | Integer | `90` | Settings.java |
 | `factory_enabled` | Boolean | `false` | Settings.java |
-| `feature_monitoring_max_num_features` | Integer | `15` | Settings.java |
+| `feature_monitoring_max_num_features` | Integer | `32` | Settings.java |
 | `featurestore_asof_spine_max_bytes` | Long | `1073741824` | Settings.java |
 | `featurestore_asof_spine_max_columns` | Integer | `256` | Settings.java |
 | `featurestore_asof_spine_max_file_age_ms` | Long | `86400000` | Settings.java |
@@ -42948,6 +44070,7 @@ See [Cluster Configuration][cluster-configuration] for how to view and change th
 | `kube_keystore_path` | String | `/srv/hops/certs-dir/kube/hopsworks/hopsworks__kstore.jks` | Settings.java |
 | `kube_knative_domain_name` | String | `hopsworks.ai` | Settings.java |
 | `kube_knative_lb_domain` | String | *(empty string)* | Settings.java |
+| `kube_knative_mode_allowed` | Boolean | `false` | Settings.java |
 | `kube_kserve_installed` | Boolean | `false` | Settings.java |
 | `kube_kserve_tensorflow_version` | String | *(empty string)* | Settings.java |
 | `kube_master_url` | String | `https://192.168.68.102:6443` | Settings.java |
@@ -43231,6 +44354,15 @@ See [Cluster Configuration][cluster-configuration] for how to view and change th
 | `staging_dir` | String | `/srv/hops/domains/domain1/staging` | Settings.java |
 | `statistics_cleaner_batch_size` | Integer | `1000` | Settings.java |
 | `statistics_cleaner_interval_ms` | Integer | `900000` | Settings.java |
+| `statistics_incremental_allowed` | Boolean | `true` | Settings.java |
+| `statistics_incremental_enabled` | Boolean | `false` | Settings.java |
+| `statistics_incremental_full_profile_every` | Integer | `50` | Settings.java |
+| `statistics_job_bytes_per_executor` | Long | `0` | Settings.java |
+| `statistics_job_driver_memory` | String | *(empty string)* | Settings.java |
+| `statistics_job_executor_cores` | String | *(empty string)* | Settings.java |
+| `statistics_job_executor_memory` | String | *(empty string)* | Settings.java |
+| `statistics_job_max_executors` | String | *(empty string)* | Settings.java |
+| `statistics_retention_rows_per_entity` | Integer | `0` | Settings.java |
 | `sudoers_dir` | String | `/srv/hops/sbin` *(duplicate key, also declared in Settings.java; values match)* | CAConf.java |
 | `sudoers_dir` | String | `/srv/hops/sbin` *(duplicate key, also declared in CAConf.java; values match)* | Settings.java |
 | `superset_admin_roles` | String | `Admin` | Settings.java |
@@ -43652,7 +44784,10 @@ You can find them by clicking on your name in the top right corner of the naviga
   <figcaption>Active Users</figcaption>
 </figure>
 
-### Step 2: Manage user roles
+The page has an _Active_ and a _Blocked_ tab, each showing how many users it holds.
+Each row shows the user's account type, role, number of projects, project limit, rate limit and last login.
+
+### Step 2: Edit a user
 
 Roles let you manage the access rights of a user to the cluster.
 
@@ -43660,7 +44795,20 @@ Roles let you manage the access rights of a user to the cluster.
 - Admin: users with this role are allowed to manage the cluster.
   This includes accepting new users to the cluster or blocking them, managing user quota, [configure alerts](./alert.md) and setting up [authentication methods](./auth.md).
 
-You can change the role of a user by clicking on the _select dropdown_ that shows the current role of the user.
+To change a user, click their row or the pencil icon at the end of it.
+A side panel opens with the user's details.
+Choose the role, set the maximum number of projects the user can create, or set their rate limit, then click _Save_.
+
+- _Max projects_ takes a whole number, where 0 means the user cannot create projects; turn on _Unlimited_ to remove the limit.
+- _Rate limit_ sets the user's API request burst and rate per second; leave both fields empty to use the cluster default.
+
+You cannot change your own role.
+The role of a user who signs in through OAuth2 is set through group mapping while `oauth_group_mapping_enabled` is on, and that of an LDAP or Kerberos user while `ldap_group_mapping_enabled` is on; with mapping off, their role is changed here like any other.
+
+<figure>
+  <img width="400px" src="../../../assets/images/admin/user-management/edit-user.png" alt="The side panel for editing a user, with role, max projects, rate limit and password settings" />
+  <figcaption>Edit a user</figcaption>
+</figure>
 
 ### Step 3: Validating and blocking users
 
@@ -43678,22 +44826,22 @@ Each pending row carries an _Activate_ and a _Block_ button.
 A marker next to the email address shows that the address has not been validated yet.
 
 Similarly, if a user is no longer allowed access to the cluster you can block them.
-To keep consistency with the history of your datasets, a user can not be deleted but only blocked.
-If necessary a user can be deleted manually in the cluster using the command line.
-You can block a user by clicking on the block icon on the right side of the user in the list.
+Open the user's side panel, click _Block_ and confirm.
+A blocked user can no longer log in and moves to the _Blocked_ tab.
 
 <figure>
   <img src="../../../assets/images/admin/user-management/blocked-users.png" alt="blocked users" />
   <figcaption>Blocked Users</figcaption>
 </figure>
 
-Blocked users will appear on the lower section of the page.
-Click on _Show blocked users_ to show all the blocked users in your cluster.
-If a user is blocked by mistake you can reactivate it by clicking on the check mark icon that corresponds to that user in the blocked users list.
+The _Blocked_ tab lists every blocked user with the reason, such as being blocked by an administrator or after too many failed logins.
+If a user is blocked by mistake, click _Unblock_ in their row to give them access again.
+
+A user who has no projects can also be deleted: open their side panel, click _Delete_ and type `confirm`.
 
 If there are too many users in your cluster, use the search box (available for blocked users too) to filter users by name or email.
 It is also possible to filter activated users by role.
-For example to see all administrators in you cluster click on the _select dropdown_ to the right of the search box and choose _Admin_.
+For example to see all administrators in your cluster click on the _select dropdown_ to the right of the search box and choose _Admin_.
 
 ### Step 4: Create a new users
 
@@ -43723,9 +44871,10 @@ Copy the password and pass it securely to the user.
 
 In the case where a user loses her/his password and can not recover it with the [password recovery](../../user_guides/projects/auth/recovery.md), an administrator can reset it for them.
 
-On the bottom of the _Users_ page, under _Advanced features_, click on _Reset a user password_.
-A popup window with a dropdown for searching users by name or email will open.
-Find the user and click on _Reset new password_.
+Open the user's side panel, click _Reset password_ and confirm.
+The password is replaced with a temporary one, and the user receives an email saying that an administrator reset it.
+Only Hopsworks accounts have a password to reset: users who sign in through LDAP, Kerberos or OAuth2 use their directory's password.
+
 <figure>
   <img src="../../../assets/images/admin/user-management/reset-password.png" alt="reset password" />
   <figcaption>Reset user password</figcaption>
@@ -43817,7 +44966,9 @@ You can find the Project management page by clicking on your name, in the top ri
 </figure>
 
 This page will list all the projects in a cluster, their name, owner and when its quota was last updated.
-By clicking on the _edit configuration_ link of a project you will be able to edit the quotas of that project.
+Click the pencil icon at the end of a project's row to open its configuration.
+The configuration is split into the _Quotas_, _LLM gateway_, _Kubernetes_, _Governance_ and _Manage_ tabs, and _Save_ at the bottom saves the changes of every tab.
+A department change on the _Manage_ tab is the exception: it is applied with the _Save_ button of the _Department_ panel, not the one at the bottom.
 
 <figure>
   <img src="../../../assets/images/admin/projects/project_quotas.png" alt="Project quotas" />
@@ -43906,14 +45057,14 @@ Raising a project's index size limit makes its read-only indices writable again 
 Administrators have the option to force delete a project.
 This is useful if the project was not created or deleted properly, e.g., because of an error.
 It is also how an administrator deletes a project they do not own, since only the owner can delete a project from its settings.
-To force delete a project, click _Edit configuration_ next to it on the Project management page, then click _Force delete project_ under _Manage project_ and confirm.
+To force delete a project, open its configuration from the Project management page, then on the _Manage_ tab click _Force delete project_ and type `confirm`.
 
 ## Transferring a project to a new owner
 
 Every project has one owner, the user who created it unless it has been transferred since.
 The owner cannot be removed from the project and their role cannot be changed, so a project stays attached to an owner who has left until it is transferred.
 
-To transfer a project, click _Edit configuration_ next to it on the Project management page, then click _Transfer ownership_ under _Manage project_, choose the new owner and confirm.
+To transfer a project, open its configuration from the Project management page, then on the _Manage_ tab click _Transfer ownership_, choose the new owner and confirm.
 Any activated user with the user or administrator role can be chosen.
 The new owner is added to the project as a Data owner, or promoted to one, if they are not one already.
 A member holding a custom role is given the built-in Data owner role in its place.
@@ -44237,8 +45388,7 @@ pagerduty or webhook.
 ### Step 2: Configure Email Alerts
 
 To send alerts via email you need to configure an SMTP server.
-Click on the _Configure_
-button on the right side of the **email** row and fill out the form that pops up.
+Click the pencil icon at the end of the **email** row and fill out the form that pops up.
 
 <figure>
   <img src="../../../assets/images/alerts/smtp-config.png" alt="Configure Email Alerts"/>
@@ -44259,7 +45409,7 @@ These receivers will be available to all users when they create event triggered 
 Alerts can also be sent via Slack messages.
 To be able to send Slack messages you first need to configure
 a Slack webhook.
-Click on the _Configure_ button on the right side of the **slack** row and past in your
+Click the pencil icon at the end of the **slack** row and paste in your
 [Slack webhook](https://api.slack.com/messaging/webhooks) in _Webhook_.
 
 <figure>
@@ -44273,8 +45423,7 @@ These receivers will be available to all users when they create event triggered 
 ### Step 4: Configure Pagerduty Alerts
 
 Pagerduty is another way you can send alerts from Hopsworks.
-Click on the _Configure_ button on the right side of
-the **pager duty** row and fill out the form that pops up.
+Click the pencil icon at the end of the **pager duty** row and fill out the form that pops up.
 
 <figure>
   <img src="../../../assets/images/alerts/pagerduty-config.png" alt="Configure Pagerduty Alerts"/>
@@ -44298,7 +45447,7 @@ Prometheus' Alert manager.
 
 You can also use webhooks to send alerts.
 A Webhook Alert is sent as an HTTP POST command with a JSON-encoded parameter payload.
-Click on the _Configure_ button on the right side of the **webhook** row and fill out the form that pops up.
+Click the pencil icon at the end of the **webhook** row and fill out the form that pops up.
 
 <figure>
   <img src="../../../assets/images/alerts/webhook-config.png" alt="Configure Webhook Alerts"/>
@@ -44308,6 +45457,11 @@ Click on the _Configure_ button on the right side of the **webhook** row and fil
 Fill in the unique URL of your Webhook: the endpoint to send HTTP POST requests to.
 
 A global receiver is created when a webhook is configured and can be used by any project in the cluster.
+
+To remove the webhook channel, open its form again, click _Delete_ and type `confirm`.
+The alert routes at the top level of the alert manager configuration that send to the webhook are removed with it, so those alerts are no longer delivered there.
+_Delete_ is disabled while the webhook is the default receiver of the configuration, or while a nested route sends to it, because the delete would leave that reference pointing at nothing.
+Choose another default receiver, or remove the nested route, in the _Advanced configuration_ of Step 6 first.
 
 ### Step 6: Advanced configuration
 
@@ -45322,6 +46476,7 @@ kubectl label nodes worker-node-1 worker-node-n node=Worker
 
 On a cloud provider's managed node groups, such as EKS, AKS or GKE, set these labels and taints in the node group configuration instead, because nodes that a group adds or replaces come up without labels and taints set with kubectl.
 The [AWS getting started guide][eks-dedicated-node-groups] shows this for EKS.
+On EKS, a Kubernetes upgrade moves the RonDB data nodes to a new node group with a label of its own when they take long to restart, as described in [AWS - Kubernetes upgrades][aws-kubernetes-upgrade-rondb].
 
 Each HopsFS DataNode and each RonDB data node runs on a node of its own, so with the default settings the head pool needs at least five nodes, for five DataNodes, and the database pool at least two, for two data nodes.
 
@@ -45512,6 +46667,7 @@ Source: https://docs.hopsworks.ai/latest/setup_installation/admin/private_regist
 The Hopsworks chart pulls every image from `docker.hops.works` by default.
 This guide installs it from your own registry instead, for a cluster without internet access or one that may pull only from an approved registry.
 It assumes the cluster's nodes can pull from that registry without image pull secrets, for example from Amazon ECR through the node IAM role.
+For the rest of a cluster without internet access on AWS, such as VPC endpoints and internal load balancers, see [Private EKS clusters][aws-private-cluster].
 
 ## How the chart names images { #private-registry-names }
 
@@ -45555,8 +46711,13 @@ done < images.txt
 ```
 
 Check `not-copied.txt` before installing.
-It can list images that Hopsworks never starts, such as the Strimzi operator's defaults for other Kafka versions, which are not published.
+It can list images that the chart names but Hopsworks does not start, and that are not in the source registry:
+
+- The Strimzi operator's default images for Kafka, Kafka Bridge, Buildah and the Maven builder, since the Kafka brokers run Hopsworks builds of Kafka tagged `-h1` and Hopsworks runs none of the others.
+- A `hopsworks/hopsworks-base:<version>` tag without a pipeline name, which the chart's setup writes into a variable and then deletes.
+
 Copy any other entry again, because a pod whose image is missing cannot start.
+The `hopsworks/hopsworks-base` tags with a pipeline name, such as `python-feature-pipeline-<version>`, are base images of jobs and notebooks, so they must be in your registry.
 Mirror again from a render of the new chart version before each upgrade, because an upgrade pulls the images of the new release.
 
 Kueue, when enabled, is installed outside the Hopsworks chart with its own images and chart, which [Kueue outside the Hopsworks namespace][kueue-external] lists.
@@ -45573,9 +46734,26 @@ aws ecr create-pull-through-cache-rule --ecr-repository-prefix hopsworks-mirror 
 
 Use `ECR_AWS_ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/hopsworks-mirror` as `REGISTRY` when you write `values.registry.yaml`.
 Amazon ECR creates a repository and caches an image the first time a node pulls it, so the node role needs `ecr:CreateRepository` and `ecr:BatchImportUpstreamImage` on `arn:aws:ecr:REGION:ECR_AWS_ACCOUNT_ID:repository/hopsworks-mirror/*`, besides the read access of `AmazonEC2ContainerRegistryReadOnly`.
+Add this statement, with your prefix in place of `hopsworks-mirror`, to the `Statement` list of `policy.json` in [Step 1.3 of the AWS getting started guide][step-13-create-iam-policies] before you create the policy:
+
+```json
+{
+  "Sid": "AllowPullThroughCache",
+  "Effect": "Allow",
+  "Action": [
+    "ecr:CreateRepository",
+    "ecr:BatchImportUpstreamImage"
+  ],
+  "Resource": "arn:aws:ecr:REGION:ECR_AWS_ACCOUNT_ID:repository/hopsworks-mirror/*"
+}
+```
+
 Amazon ECR fetches the images from Amazon ECR Public itself, so the nodes pull from your registry only.
 When the nodes reach Amazon ECR through VPC endpoints, [AWS requires](https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html#ecr-vpc-endpoint-considerations) an internet route from the VPC, such as a NAT gateway, for the first pull of each image through the cache.
-On a VPC without one, pull every image in the list from [Images to mirror][private-registry-images] once through the cache from a machine with internet access before installing.
+On a VPC without one, pull every image in the list from [Images to mirror][private-registry-images] once through the cache from a machine with internet access before installing, except the images that section names as not published, which the cache cannot fetch either.
+
+During the first install, some pods can report `ErrImagePull` with `not found` for an image that is not cached yet, and start after the kubelet retries, once Amazon ECR has cached it.
+If the error persists, check the image path and the node role's permissions above.
 
 ## Install { #private-registry-install }
 
@@ -45584,6 +46762,435 @@ Install from the unpacked chart with the same values files:
 ```bash
 helm install hopsworks ./hopsworks --namespace hopsworks --values values.aws.yaml --values values.registry.yaml --timeout=3600s
 ```
+
+## Remove the pull-through cache { #private-registry-ecr-remove }
+
+Delete the cache rule, then the repositories it created, because deleting the rule leaves them and their images in your registry.
+Use the prefix you chose for the rule in place of `hopsworks-mirror`.
+Do this only for a prefix that holds nothing but this cache's repositories and that no other cluster pulls through, because the commands below delete every repository under it.
+
+List the repositories under the prefix:
+
+```bash
+aws ecr describe-repositories --query 'repositories[?starts_with(repositoryName, `hopsworks-mirror/`)].repositoryName' --output text --region REGION --profile PROFILE | tr '\t' '\n' > cached-repos.txt
+```
+
+If the command prints an error, `cached-repos.txt` is empty because the listing failed, so fix the error and list again.
+Check the list, then delete the rule and the repositories, recording every repository that fails in `not-deleted.txt`:
+
+```bash
+aws ecr delete-pull-through-cache-rule --ecr-repository-prefix hopsworks-mirror --region REGION --profile PROFILE
+while read -r repo; do
+  aws ecr delete-repository --repository-name "$repo" --force --region REGION --profile PROFILE || echo "$repo" >> not-deleted.txt
+done < cached-repos.txt
+```
+
+Delete the repositories in `not-deleted.txt` again once you have fixed the cause, because their images stay in your registry until then.
+
+================================================================================
+# Shared Load Balancers on AWS
+Source: https://docs.hopsworks.ai/latest/setup_installation/admin/shared_load_balancers/
+
+# Shared load balancers on AWS { #shared-load-balancers }
+
+## Introduction
+
+By default the chart asks the AWS Load Balancer Controller for one load balancer per exposed service, as the [AWS getting started guide][aws-getting-started-with-eks] describes.
+This guide puts the services behind one Network Load Balancer (NLB) that you create outside the chart: one address for clients, and a load balancer that your own infrastructure tooling owns.
+The chart then creates no load balancers.
+It binds each service to a target group of your NLB with a `TargetGroupBinding`, and the AWS Load Balancer Controller registers the nodes in it.
+
+The Hopsworks UI and REST API stay behind the Ingress and its application load balancer.
+
+## Create the load balancer { #shared-load-balancers-aws }
+
+Create one internal NLB in the cluster's subnets, with a listener and a target group for each service you expose.
+Every target group has target type `instance`, protocol TCP, and the listener's port, or 443 for the `istio.https` one, which has no listener.
+Every listener is TCP except the one for direct inference.
+
+| Service | Listener port | Key under `global.unmanagedLoadBalancers` |
+| --- | --- | --- |
+| Model serving, HTTP | 80 | `istio.http` |
+| Model serving, direct inference | 443, TLS | `istio.http`, the target group of port 80 |
+| Model serving, HTTPS port of the gateway | none | `istio.https` |
+| Model serving, health | 15021 | `istio.status` |
+| Online feature store REST API | 4406 | `rdrs.http` |
+| Online feature store MySQL | 3306 | `mysqld` |
+| Hopsworks Query Service | 5005 | `arrowflight` |
+| OpenSearch | 9200 | `opensearch` |
+| Trino | 8443 | `trino` |
+| Prometheus, when exposed | 9089 | `prometheus` |
+| Hive metastore, when exposed | 9083 | `metastore` |
+| Kafka, one listener per broker | 9093 and upward | `kafka` |
+
+Kafka clients connect to each broker directly, so every broker needs a listener and a target group of its own: broker 0 on port 9093, broker 1 on 9094, and so on.
+
+The model serving gateway serves no HTTPS by default, so a TCP listener on 443 would reach nothing.
+For [direct inference from outside the cluster][model-serving-gateway-external-host-aws], the listener on 443 is a TLS listener that ends TLS with a certificate for the inference host and forwards to the `istio.http` target group.
+Without direct inference, port 443 needs no listener.
+The `istio.https` target group gets no listener either way, but the chart requires its key and binds it.
+
+The traffic passes two sets of security group rules.
+The NLB's security group admits the clients on the listener ports and allows traffic out to the nodes, which the health checks use too.
+The nodes' security group admits the NLB's security group on the node port range.
+For an NLB without a security group, the nodes' security group admits the NLB's private addresses on the node port range, for the health checks, and the clients' addresses as well while client IP preservation is on, the default for instance targets.
+
+## Values { #shared-load-balancers-values }
+
+Pass the values below in a file of their own after the values of the [AWS getting started guide][aws-getting-started-with-eks]: the chart creates the bindings only with `global._hopsworks.cloudProvider: AWS`, which those values set.
+`managed: false` makes the chart create node port Services and bindings in place of load balancers, and each `targetGroupId` is the Amazon Resource Name (ARN) of a target group:
+
+```yaml
+global:
+  _hopsworks:
+    externalLoadBalancers:
+      enabled: true
+      managed: false
+      class: service.k8s.aws/nlb
+  unmanagedLoadBalancers:
+    istio:
+      http:
+        targetGroupId: TARGET_GROUP_ARN
+      https:
+        targetGroupId: TARGET_GROUP_ARN
+      status:
+        targetGroupId: TARGET_GROUP_ARN
+    rdrs:
+      http:
+        targetGroupId: TARGET_GROUP_ARN
+      grpc:
+        targetGroupId: ""
+    mysqld:
+      targetGroupId: TARGET_GROUP_ARN
+    arrowflight:
+      targetGroupId: TARGET_GROUP_ARN
+    opensearch:
+      targetGroupId: TARGET_GROUP_ARN
+    trino:
+      targetGroupId: TARGET_GROUP_ARN
+    kafka:
+      targetGroupIds:
+        - TARGET_GROUP_ARN_OF_BROKER_0
+
+rondb:
+  rondb:
+    meta:
+      mysqld:
+        externalLoadBalancer:
+          enabled: true
+          managed: false
+          class: service.k8s.aws/nlb
+      rdrs:
+        externalLoadBalancer:
+          enabled: true
+          managed: false
+          class: service.k8s.aws/nlb
+
+kafka:
+  cluster:
+    kafka:
+      externalLoadBalancer:
+        managed: false
+        dns: NLB_DNS_NAME
+        finalizers: []
+
+hopsfs:
+  namenode:
+    loadBalancer:
+      enabled: false
+  datanode:
+    loadBalancer:
+      enabled: false
+```
+
+- Every service whose load balancer is enabled needs its key, or the chart fails to render.
+  To leave a service out, turn its load balancer off with the `externalLoadBalancer.enabled` value of its chart, listed in the [AWS getting started guide][aws-getting-started-with-eks], and drop its key, listener and target group.
+  Model serving has no switch of its own: its three bindings follow `global._hopsworks.externalLoadBalancers.enabled`.
+- A key needs every entry shown under it: `istio` takes all three, and `rdrs` both `http` and `grpc`.
+  `rdrs.grpc` stays empty, because the chart binds only the HTTP port of the REST API, so the NLB needs no gRPC listener.
+- From 5.3, a semantic layer gateway that is exposed takes a listener on port 18446 and the key `semanticGateway.targetGroupId`, with the two host name settings described in [Flight SQL load balancer][semantic-connect-admin-lb].
+- Prometheus and the Hive metastore are not exposed by default.
+  To expose them, also set `prometheus.externalLoadBalancer.enabled: true` with `prometheus.prometheus.server.service.type: NodePort`, or `hive.externalLoadBalancer.enabled: true`, and add their keys.
+- `kafka.targetGroupIds` lists one ARN per broker, in broker order, so it has as many entries as `kafka.cluster.kafka.replicas`.
+- The RonDB load balancers do not read `global._hopsworks.externalLoadBalancers`, so they repeat its settings.
+- `kafka.cluster.kafka.externalLoadBalancer.dns` is the address the brokers advertise to clients: the DNS name of the NLB.
+  Broker 0 advertises port 9093, broker 1 port 9094, matching the listeners above.
+- `finalizers: []` removes the finalizer that the AWS getting started guide sets on Kafka's load balancers, which applies only to load balancers the chart creates.
+- The chart has no binding for the HopsFS NameNode and DataNode, so their load balancers are turned off, and clients outside the cluster cannot reach HopsFS directly with this setup.
+
+## Addresses that Hopsworks gives to clients { #shared-load-balancers-addresses }
+
+Hopsworks tells its clients where to reach these services.
+With load balancers the chart creates, it reads their addresses from the Services.
+With a shared NLB there is nothing to read, so set the NLB's DNS name:
+
+```yaml
+hopsworks:
+  variables:
+    loadbalancer_external_domain_feature_query: NLB_DNS_NAME
+    loadbalancer_external_domain_mysqld: NLB_DNS_NAME
+    loadbalancer_external_domain_online_store_rest_server: NLB_DNS_NAME
+    loadbalancer_external_domain_opensearch: NLB_DNS_NAME
+    loadbalancer_external_domain_trino: NLB_DNS_NAME
+```
+
+Set the variable of every service you expose.
+Without it, clients are not told where the service is.
+Model serving is the exception: its variable, `kube_knative_lb_domain`, takes the inference host that the TLS listener on 443 serves, not the NLB's DNS name, as described in [Direct inference on AWS][model-serving-gateway-external-host-aws].
+Without that listener, leave it empty: clients outside the cluster then call REST deployments through the Hopsworks REST API.
+On 5.2, the install also waits for the address of every exposed service whose `loadbalancer_external_domain_*` variable is empty, which a shared NLB never provides, until it times out.
+
+## Check { #shared-load-balancers-check }
+
+After the install, the release's namespace holds one binding per bound service port and per Kafka broker.
+The target group of each binding with a listener reports healthy targets, and the `istio.https` target group, which has no listener, reports its targets as `unused`:
+
+```bash
+kubectl get targetgroupbindings -n NAMESPACE
+aws elbv2 describe-target-health --target-group-arn TARGET_GROUP_ARN
+```
+
+================================================================================
+# Satellite Clusters
+Source: https://docs.hopsworks.ai/latest/setup_installation/admin/satellite_clusters/
+
+# Satellite clusters { #satellite-clusters }
+
+## Introduction
+
+A satellite is a second Hopsworks release that holds the online feature store of some projects: its own RonDB, Kafka and Online Feature Store service (OnlineFS), with the MySQL and REST servers that serve online features.
+It runs in a namespace of its own in the same Kubernetes cluster as the central release, which keeps everything else: the UI and REST API, the project metadata, the offline feature store and the jobs.
+Projects on a satellite get an online feature store that is isolated from the other projects' load and can be sized and placed on its own nodes.
+
+This guide installs a satellite.
+Connecting a project to it takes a database account on the satellite, a Kafka topic and a Kafka user of the project's own on the satellite's Kafka, and two data sources in the project, which is done together with Hopsworks support.
+
+## Central { #satellite-clusters-central }
+
+The central release needs three settings before the first satellite, set once:
+
+```yaml
+hopsworks:
+  variables:
+    enable_bring_your_own_kafka: "true"
+
+kafka:
+  strimzi-kafka-operator:
+    watchAnyNamespace: true
+
+consul:
+  consul:
+    syncCatalog:
+      k8sAllowNamespaces:
+        - hopsworks
+```
+
+- `enable_bring_your_own_kafka` lets a project use the Kafka of its satellite through the project's data source, as described in [External Kafka cluster][external-kafka-cluster].
+  Central's OnlineFS keeps its own connection, to central's Kafka: the satellite's OnlineFS is the one that reads the satellite's Kafka.
+- The satellites run no Strimzi operator of their own, so central's operator watches every namespace.
+- Consul registers the Services of central's namespace only, `hopsworks` above, so a satellite's Services do not take the names of central's.
+
+On a Kubernetes cluster that enforces network policies, central needs a fourth setting before each satellite is installed, which admits the satellite's REST server to central's RonDB:
+
+```yaml
+rondb:
+  rondb:
+    networkPolicy:
+      mgmds:
+        ingressSelectors:
+          - podSelector:
+              matchLabels:
+                access: mgmd-and-ndbmtd
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: onlinefs-sat1
+            podSelector:
+              matchLabels:
+                rondbService: rdrs
+      ndbmtds:
+        ingressSelectors:
+          - podSelector:
+              matchLabels:
+                access: mgmd-and-ndbmtd
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: onlinefs-sat1
+            podSelector:
+              matchLabels:
+                rondbService: rdrs
+```
+
+- Central's RonDB admits only pods of central's namespace, and the satellite's REST server reads the feature store metadata from it.
+- Each satellite adds an entry with its namespace to both lists.
+- The lists replace those of the chart, so they repeat the chart's entry, which admits central's own services.
+- EKS enforces network policies only when they are turned on in the Amazon VPC CNI add-on, which the AWS getting started guide does not do.
+
+## Satellite { #satellite-clusters-values }
+
+A satellite is installed from the same chart and version as central, in its own namespace.
+It takes central's cloud values first, such as those of the [AWS getting started guide][aws-getting-started-with-eks] for the cloud provider, the bucket and the image registry, and then the values below in a file of their own.
+The example is a satellite named `sat1` in the namespace `onlinefs-sat1`, with a central release in the namespace `hopsworks`:
+
+```yaml
+global:
+  _hopsworks:
+    full_platform: false
+    airflow:
+      enabled: false
+    opensearch:
+      enabled: false
+    trino:
+      enabled: false
+    superset:
+      enabled: false
+
+hopsworks:
+  variables:
+    kube_keda_installed: false
+    kube_kserve_installed: false
+
+kafka:
+  strimzi-kafka-operator:
+    enabled: false
+  cluster:
+    name: sat1
+    tlscerts:
+      annotations: null
+    entityOperator:
+      topicOperator: {}
+      userOperator: {}
+    kafka:
+      authorizer:
+        type: simple
+        authorizerClass: ""
+        principalBuilderClass: ""
+        superUsers:
+          - CN=onlinefs.onlinefs-sat1.svc.cluster.local,OU=,L=onlinefs,ST=Sweden,C=SE
+  topics:
+    - name: fraud_onlinefs
+      replicas: 1
+      partitions: 3
+  users:
+    - name: fraud
+      authorization:
+        type: simple
+        acls:
+          - resource:
+              type: topic
+              name: fraud_onlinefs
+              patternType: literal
+            operations:
+              - All
+          - resource:
+              type: group
+              name: spark-kafka-relation-
+              patternType: prefix
+            operations:
+              - All
+
+onlinefs:
+  apiKey:
+    secret_name: onlinefs-api-key-sat1
+  dependencies:
+    kafka:
+      url: sat1-kafka-bootstrap.onlinefs-sat1.svc.cluster.local
+    mgmd:
+      url: mgmds-0.headless-mgmds.onlinefs-sat1.svc.cluster.local
+  deployment:
+    vectordb:
+      enabled: false
+  tlscerts:
+    commonName: onlinefs.onlinefs-sat1.svc.cluster.local
+
+rondb:
+  rondb:
+    createPriorityClass: false
+    backups:
+      pathPrefix: rondb_backup_onlinefs-sat1
+    restoreFromBackup:
+      pathPrefix: rondb_backup_onlinefs-sat1
+    rdrs:
+      externalMetadataCluster:
+        mgmds:
+          - ip: mgmds-0.headless-mgmds.hopsworks.svc.cluster.local
+
+olk:
+  filebeat:
+    enabled: false
+```
+
+- `full_platform: false` installs only the online feature store services, and the optional services are turned off one by one.
+- The Kafka cluster takes the satellite's name, and the satellite's OnlineFS is its super user.
+- The topic and the user belong to one project, `fraud`, which writes to the satellite's Kafka through them.
+  Because of a security fix, each project on the satellite needs Kafka topics of its own and a Kafka user that can use only those topics, each listed by name as in the example, as described in [OnlineFS drops records that arrive on another topic][upgrade-onlinefs-topics].
+  Add a topic and a user for each project when it is connected, and an entry in the user's `acls` for each further topic the project gets.
+- OnlineFS reads from the satellite's own Kafka and writes to the satellite's own RonDB.
+- The example has no vector database, so feature groups with embeddings in the satellite's projects get no online data, on the satellite or on central, and similarity search on them finds nothing.
+  For them, set `global._hopsworks.opensearch.enabled` and `onlinefs.deployment.vectordb.enabled` to `true`, which runs an OpenSearch in the satellite and lets OnlineFS write the embeddings to it.
+  Each project then needs a third data source, for the satellite's OpenSearch, set up with Hopsworks support like the other two.
+- `rdrs.externalMetadataCluster` points the satellite's REST server at central's RonDB, which holds the feature store metadata and the API keys.
+- `createPriorityClass: false`, because central already created the cluster-wide PriorityClass.
+- The backup path prefix keeps the satellite's RonDB backups apart from central's, which use `rondb_backup` in the same bucket by default.
+- Replace every `sat1` and `onlinefs-sat1` for a satellite of another name, and `hopsworks` when central runs in another namespace.
+
+Size RonDB, Kafka and the replicas of the topic as for any production online feature store.
+To run the satellite on its own nodes, apply [Dedicated node pools][dedicated-node-pools] to its values with node labels and taints of its own, such as `Sat1Head` and `Sat1RonDB` in place of `Head` and `RonDB`.
+With central's labels and taints, the satellite would run on central's nodes.
+
+### External access { #satellite-clusters-access }
+
+Decide how clients outside the Kubernetes cluster reach the satellite's MySQL server, REST server and Kafka before installing, because the satellite inherits the load balancer settings of the cloud values: with those of the AWS getting started guide it would get internet-facing load balancers of its own.
+Put the choice in a third values file, `values.sat1-access.yaml` below, rather than in `values.sat1.yaml`, which already has top-level `global`, `kafka` and `rondb` keys that a second copy would replace.
+
+- For no access from outside the cluster:
+
+    ```yaml
+    global:
+      _hopsworks:
+        externalLoadBalancers:
+          enabled: false
+
+    kafka:
+      cluster:
+        kafka:
+          externalLoadBalancer:
+            enabled: false
+
+    rondb:
+      rondb:
+        meta:
+          mysqld:
+            externalLoadBalancer:
+              enabled: false
+          rdrs:
+            externalLoadBalancer:
+              enabled: false
+    ```
+
+    The Kafka and RonDB load balancers have switches of their own, which the global one does not override, so the file turns them off as well.
+
+- For a load balancer that you create, follow [Shared load balancers on AWS][shared-load-balancers] with an NLB for this satellite: the file holds that guide's values with the `mysqld`, `rdrs` and `kafka` target groups of this NLB and its DNS name, and the `opensearch` target group as well when the satellite runs OpenSearch.
+
+## Install { #satellite-clusters-install }
+
+Install central first and wait for it, then each satellite, one at a time, waiting for each before the next.
+
+```bash
+kubectl create namespace onlinefs-sat1
+kubectl label namespace onlinefs-sat1 hopsworks.ai/onlinefs-cluster=onlinefs-sat1
+helm install onlinefs-sat1 hopsworks/hopsworks --version VERSION --namespace onlinefs-sat1 --values values.aws.yaml --values values.sat1.yaml --values values.sat1-access.yaml --wait --timeout=3600s
+```
+
+The label adds the satellite's namespace to central's log collection and to central's Kubernetes backup.
+That backup needs Velero and `hopsworks.velero.backup.enabled: true` in central's values, as described in [Disaster Recovery][disaster-recovery]; the AWS getting started guide sets it to `false`.
+Central adds the namespace to its backup schedule when it is upgraded, or within the hour once central has a project.
+Check that the namespace is in the schedule:
+
+```bash
+kubectl get schedule k8s-backups-main -n velero -o jsonpath='{.spec.template.includedNamespaces}'
+```
+
+Upgrade the satellites and central in the order the [upgrade guide][upgrading-hopsworks] gives for the hop.
 
 ================================================================================
 # KEDA Autoscaling
@@ -45710,6 +47317,11 @@ Knative-mode deployments keep running through Istio as before.
 
     An upgrade to 5.3 that does not turn the feature on routes nothing differently.
     API keys are checked by `model-serving-authenticator` on both paths, so access rules stay the same.
+
+!!! warning "Required before 5.4"
+
+    Hopsworks 5.4 removes Istio, and Envoy Gateway becomes the only entry point for model deployments.
+    The 5.4 upgrade does not start while Envoy Gateway is off, so turn it on while on 5.3, as described in [5.3.x to 5.4.x][upgrade-53-to-54].
 
 ## How to enable it { #envoy-gateway-enable }
 
@@ -46122,7 +47734,7 @@ An administrator edits them in the cluster settings, on the Quotas and Rate Limi
 
 ### Per-project overrides
 
-An override per project is set on the admin page that edits the project, under LLM Gateway limits, with the same scopes, kinds and units, and applies immediately.
+An override per project is set on the `LLM gateway` tab of the admin page that edits the project, with the same scopes, kinds and units, and applies immediately.
 The value range is the same, and `-1` makes the scope unlimited for that project.
 Removing the override makes the cluster default apply again.
 The same limits are available as `llmGatewayLimits` of `projectQuotas` in `PUT /admin/projects/{id}`, and `GET /admin/projects/{id}?expand=quotas` returns the effective ones with a `source` of `DEFAULT` or `PROJECT`.
@@ -46269,6 +47881,7 @@ The access logs carry the same user, model and token counts per request, for aud
 - Knative-mode LLM deployments and Standard-mode ones behind the KEDA HTTP interceptor are not served by the LLM Gateway, because the interceptor does not wake a deployment reached this way.
   A Standard-mode deployment is behind the interceptor when it scales to zero when idle, which is the case for a minimum of 0, or when it autoscales on a request metric, concurrency or requests per second.
   They stay on their per-deployment path, and the backend says so in the deployment's status note.
+  A Knative-mode deployment [converted to Standard mode][knative-mode-deprecated] keeps at least one instance, so the LLM Gateway serves it.
 - While the LLM Gateway is published, a vLLM deployment created without a minimum number of instances gets a minimum of 1, so it does not scale to zero when idle and the LLM Gateway serves it.
   An explicit minimum of 0 is allowed, and a deployment with it is not served by the LLM Gateway.
 - Any member of the project can reach every one of its deployments through the LLM Gateway, unless a Data Owner turns it off for the project or for a deployment, as described under [Access to the LLM Gateway][llm-gateway-access].
@@ -46384,6 +47997,10 @@ Source: https://docs.hopsworks.ai/latest/setup_installation/admin/model_serving_
 # Model Serving Ingress Gateway { #model-serving-ingress-gateway }
 
 ## Introduction
+
+!!! warning "Replaced by Envoy Gateway in 5.4"
+    Hopsworks 5.4 removes the Istio ingress gateway, and the [Envoy Gateway][envoy-gateway] becomes the entry point for model deployments.
+    Prepare while on 5.3, as described in [5.3.x to 5.4.x][upgrade-53-to-54].
 
 Inference requests to KServe model deployments enter through the Istio ingress gateway, the `istio-ingressgateway` Service in the Hopsworks namespace.
 It routes on the path: `/v1/<project namespace>/<deployment>/...` reaches that deployment.
@@ -46503,6 +48120,60 @@ curl -H "Authorization: ApiKey <api key>" \
 Then set `kube_knative_lb_domain` to the host, without a scheme, on the configuration page described in [Cluster Configuration][cluster-configuration].
 The backend advertises the host as the `LOAD_BALANCER` endpoint on HTTPS 443 at once, without a restart.
 Python clients started afterwards call it directly; running ones keep the endpoints they read first.
+
+### On AWS { #model-serving-gateway-external-host-aws }
+
+On AWS, the host is a Network Load Balancer (NLB) with a TLS listener on port 443.
+The listener ends TLS with a certificate for the inference host and forwards the requests over TCP to a target group of the gateway's `http2` port.
+The steps cover REST deployments.
+
+With the [shared load balancer][shared-load-balancers], that target group is the one in `global.unmanagedLoadBalancers.istio.http`, which the chart binds to the gateway already.
+Give the NLB a TLS listener on 443 that forwards to it, in place of the TCP listener on 443.
+
+Without the shared load balancer, create the NLB and a target group of target type `instance`, protocol TCP, with a TCP health check on the traffic port.
+Install with a `NodePort` gateway, which keeps the node ports without a load balancer of its own:
+
+```yaml
+kserve:
+  istio:
+    gateways:
+      ingress:
+        serviceType: NodePort
+```
+
+Then bind the target group to the gateway's `http2` port, in the Hopsworks namespace, as the chart does for the shared load balancer:
+
+```yaml
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: istio-inference
+  namespace: hopsworks
+spec:
+  serviceRef:
+    name: istio-ingressgateway
+    port: 80
+  targetGroupARN: TARGET_GROUP_ARN
+```
+
+The AWS Load Balancer Controller registers the nodes on node port 32080.
+The NLB's security group admits the clients on 443, and the nodes' security group admits the NLB on the node port range, as described for the [shared load balancer][shared-load-balancers-aws].
+
+The certificate on the listener must cover the inference host, and a DNS record points that host at the NLB.
+A public certificate from AWS Certificate Manager (ACM) needs the host's domain to be validated through public DNS.
+A host that resolves only inside the VPC can still have one when its domain is public, since only the validation record must be in public DNS.
+For a domain with no public DNS, import a certificate into ACM or issue one from AWS Private CA, as on a [private EKS cluster][aws-private-cluster-load-balancers].
+
+Check it with the `curl` call above and set `kube_knative_lb_domain` to the inference host.
+A project's inference endpoints then show the host as the `LOAD_BALANCER` endpoint on HTTPS 443:
+
+```bash
+curl -H "Authorization: ApiKey <api key>" \
+  https://<Hopsworks host>/hopsworks-api/api/project/<project id>/inference/endpoints
+```
+
+From 5.3, the listener and binding stay on the Istio gateway when [Envoy Gateway][envoy-gateway] is on, because Istio forwards Standard-mode requests to Envoy Gateway inside the cluster.
+Keep `kserve.envoyGateway.service.type` at `ClusterIP`: with unmanaged load balancers on AWS, the chart refuses to expose Envoy Gateway directly.
 
 ## Changing the type of an existing gateway { #model-serving-gateway-change }
 
@@ -47403,7 +49074,7 @@ The commands assume Hopsworks is installed in the `hopsworks` namespace.
 | ------- | ---------- | ----------------- |
 | [5.0.x to 5.1.x][upgrade-50-to-51] | 1.3.x to 2.19.x | Kubernetes 1.34 or later before the upgrade, a first Helm 4 upgrade, and from 5.0.13 or earlier to 5.1.2 or later [the Trino query history][upgrade-trino-query-history]. |
 | [5.1.x to 5.2.x][upgrade-51-to-52] | 2.19.x to 3.8.0: upgrade to 5.2.1 or later | The index pass, Kafka moves to KRaft, KEDA, Kubernetes 1.37 only afterwards, Trino, from 5.2.2 [OnlineFS and the schema migrations][upgrade-changes-from-522], from 5.2.3 with your own image registry [the Envoy image of Python apps][upgrade-changes-from-523], and from 5.2.5 [Istio 1.30][upgrade-istio-130]. |
-| [5.2.x to 5.3.x][upgrade-52-to-53] | stays on 3.8.0 | [Additional prerequisites][upgrade-additional-prerequisites], [Strimzi 1.3][upgrade-strimzi-13] with central before its satellites, ICEBERG feature groups in Trino, the Filebeat registry, with your own pipelines, outputs or plugins [Logstash 9][upgrade-logstash-9], the memory of the OTLP sidecar of agent deployments, from 5.2.5 or later [Istio 1.31][upgrade-istio-131], [Envoy Gateway][upgrade-envoy-gateway] and [LLM Gateway][upgrade-llm-gateway] when turned on, with an external Kafka [the topics Hopsworks creates and deletes on it][upgrade-byok-topics], [notification topics and shared feature stores][upgrade-notification-topics], from 5.2.0 [the subset shares in Trino][upgrade-trino-subset-shares] and the OpenSearch security configuration, and from 5.2.0 or 5.2.1 [OnlineFS and the schema migrations][upgrade-changes-from-522]. |
+| [5.2.x to 5.3.x][upgrade-52-to-53] | stays on 3.8.0 | [Additional prerequisites][upgrade-additional-prerequisites], [Strimzi 1.3][upgrade-strimzi-13] with central before its satellites, ICEBERG feature groups in Trino, the Filebeat registry, with your own pipelines, outputs or plugins [Logstash 9][upgrade-logstash-9], the memory of the OTLP sidecar of agent deployments, [Ray clusters][upgrade-ray-clusters], with your own Grafana settings [Grafana sign-in][upgrade-grafana-sign-in], from 5.2.5 or later [Istio 1.31][upgrade-istio-131], [Envoy Gateway][upgrade-envoy-gateway] and [LLM Gateway][upgrade-llm-gateway] when turned on, [Knative mode deprecated][upgrade-knative-mode-deprecated], with an external Kafka [the topics Hopsworks creates and deletes on it][upgrade-byok-topics], [notification topics and shared feature stores][upgrade-notification-topics], [the statistics settings][upgrade-statistics-defaults], from 5.2.0 [the subset shares in Trino][upgrade-trino-subset-shares] and the OpenSearch security configuration, and from 5.2.0 or 5.2.1 [OnlineFS and the schema migrations][upgrade-changes-from-522]. |
 
 ## Before every upgrade { #upgrade-before-every-upgrade }
 
@@ -48193,7 +49864,30 @@ Move each of them to v0.34.0 by editing the deployment and selecting v0.34.0 as 
 Check its vLLM configuration file first against the [vLLM v0.34.0 upgrade notes](https://github.com/vllm-project/vllm/releases/tag/v0.34.0): v0.34.0 no longer starts with `VLLM_USE_V2_MODEL_RUNNER=0`, and an unset `gpu_memory_utilization` now defaults to `1.0`.
 A cluster that pulls from a mirror needs `vllm/vllm-openai:v0.34.0` mirrored before the upgrade, or `vllm/vllm-openai-cpu:v0.34.0` when it runs vLLM on CPU, and keeps the versions its existing deployments use, see [Image tags][vllm-image-tags].
 
-The chart's vLLM-Omni version stays `v0.32.0`, and existing vLLM-Omni deployments keep the version they were created with.
+New vLLM-Omni deployments default to `vllm/vllm-omni:v0.34.0`, which is the only vLLM-Omni image version the chart advertises.
+Existing vLLM-Omni deployments keep the image version they were created with through the upgrade and later restarts.
+Deployments created before the 5.0 upgrade store no image version and run the chart's default, so this upgrade moves them to v0.34.0.
+Before upgrading, list them while on 5.2, and edit each one to select `v0.32.0` as its image version, or check its vLLM configuration file against v0.34.0 as described below.
+The command runs SQL as the RonDB `root` user on the chart's `mysqlds-0` pod; with an external RonDB, run the query on one of its SQL nodes instead:
+
+```sh
+NAMESPACE=hopsworks
+ROOT_PW=$(kubectl get secret mysql-users-secrets -n "$NAMESPACE" -o jsonpath='{.data.root}' | base64 -d)
+kubectl exec mysqlds-0 -n "$NAMESPACE" -c mysqld -- env MYSQL_PWD="$ROOT_PW" mysql -uroot -e \
+  "SELECT p.projectname, s.name FROM hopsworks.serving_depl_component c
+   JOIN hopsworks.serving_deployment d ON d.id = c.serving_depl_id
+   JOIN hopsworks.serving s ON s.id = d.serving_id
+   JOIN hopsworks.project p ON p.id = s.project_id
+   WHERE c.model_server = 2 AND c.vllm_variant = 'VLLM_OMNI' AND c.vllm_image_tag IS NULL"
+```
+
+To update an existing Omni deployment, edit it and select `v0.34.0` as its image version.
+Before updating, check custom deployment files against the [vLLM-Omni v0.34.0 release notes](https://github.com/vllm-project/vllm-omni/releases/tag/v0.34.0).
+Remove `model_runner: v1` from the vLLM configuration file.
+v0.34.0 fails at startup when any stage resolves to Model Runner V1, also through the model's upstream deploy profile, see [Stage-level runner selection](https://github.com/vllm-project/vllm-omni/blob/v0.34.0/docs/configuration/stage_configs.md#stage-level-runner-selection).
+For multi-stage pipelines, put stage-specific settings such as `max_model_len`, `enforce_eager`, `gpu_memory_utilization`, `kv_cache_memory_bytes`, and `tensor_parallel_size` under `stage_overrides` in the vLLM configuration file, keyed by stage ID, for example `stage_overrides: {"0": {"max_model_len": 2048}}`, see [CLI flags](https://github.com/vllm-project/vllm-omni/blob/v0.34.0/docs/configuration/stage_configs.md#cli-flags).
+Remove `shm_threshold_bytes` (`--shm-threshold-bytes`) from the vLLM configuration file and select a supported model for deployments using JoyAI-Image-Edit, whose first-party support was removed.
+A cluster that pulls from a mirror needs `vllm/vllm-omni:v0.34.0` mirrored before the upgrade, and keeps the versions its existing Omni deployments use, see [Image tags][vllm-image-tags].
 vLLM-Omni can now be disabled per cluster, see [Disable vLLM-Omni][vllm-disable-omni].
 
 ### Security response headers { #upgrade-security-headers }
@@ -48229,11 +49923,117 @@ On a cluster still on Istio 1.29, the Istio install hook stops with an error bef
   To go back entirely, restore the backup on a new cluster, as described in [New Cluster Restore][new-cluster-restore].
   An in-place restore does not apply here, since it runs `helm upgrade` with the release of the backup, whose Istio install hook then runs over Istio 1.31.
 
+### Statistics settings { #upgrade-statistics-defaults }
+
+5.3 adds cluster settings for statistics jobs.
+Their defaults keep the behaviour of 5.2, so a cluster that changes none of them computes and keeps statistics as before.
+
+- **Feature monitoring covers up to 32 features.**
+  `feature_monitoring_max_num_features` rises from 15 to 32, so one configuration can monitor more features, and its runs take longer.
+  Set `hopsworks.variables.feature_monitoring_max_num_features: "15"` to keep the old limit.
+- **Statistics jobs can be sized on their own.**
+  `statistics_job_driver_memory`, `statistics_job_executor_memory`, `statistics_job_executor_cores` and `statistics_job_max_executors` size statistics jobs separately from other Spark jobs, existing ones included, and are empty by default.
+  Memory and cores only raise what a job already has, so resources given to a job in the Jobs UI are kept, while the maximum executors replaces the job's.
+  `statistics_job_bytes_per_executor` scales the executors of each run with the size of the table, up to the job's maximum, and is off at its default of 0.
+- **Old statistics can be pruned.**
+  `statistics_retention_rows_per_entity` keeps the newest statistics of each feature group and feature view up to that number, and keeps all of them at its default of 0.
+- **Incremental statistics are opt-in.**
+  With `statistics_incremental_enabled`, a commit's statistics are merged into the previous ones instead of profiling the whole table again, for feature groups that do not choose for themselves.
+  `statistics_incremental_allowed` turns incremental statistics off for the whole cluster, and `statistics_incremental_full_profile_every` sets how many commits are merged before a full profile runs again (50 by default).
+- **Change them in the values file.**
+  The chart writes its variables on every upgrade, so a change made only on the admin variables page is undone by the next upgrade.
+
+!!! warning "Feature monitoring during the rollout"
+
+    The Hopsworks workers are replaced one at a time, and statistics written in the new format are incomplete when a worker still on 5.2 reads them.
+    A feature monitoring run during the rollout can therefore fail, miss a shift or report one that is not there.
+    After the upgrade, run again every feature monitoring configuration that ran during the rollout.
+
 ### Storage initializer of model deployments { #upgrade-storage-initializer }
 
 The storage initializer, the init container that copies a downloading model deployment's files, now has limits of 2 cores and 2 GiB instead of 1 core and 1 GiB, because the copy was CPU-bound.
 A pod's limits count its largest init container, so a small predictor can now exceed a `limits.cpu` or `limits.memory` ResourceQuota or a LimitRange.
 Set `kserve.storageInitializer.resources` to keep the old limits.
+
+### Ray clusters { #upgrade-ray-clusters }
+
+5.3 addresses vulnerabilities in Ray clusters and moves the KubeRay operator from 1.4 to 1.7.
+
+- **KubeRay CRDs.**
+  A pre-upgrade hook applies the CRDs of the new operator, with no step before `helm upgrade`.
+  With your own image registry, mirror the new `hopsworks/kuberay-operator` tag and `hopsworks/kuberay-crds`, which the hook reads the CRDs from; the [image list][private-registry-images] includes both.
+- **Several releases on one Kubernetes cluster.**
+  Upgrade the release that runs the KubeRay operator first, because the other releases use its operator and its CRDs.
+- **`hopsworks.variables.ray_token_auth`.**
+  The default, `enabled`, needs no action during the upgrade.
+  Because of a security fix, recreate project environments whose Ray is older than 2.52 from a Ray environment of 5.3, and restart Jupyter servers that were started before the upgrade.
+  Hopsworks logs a warning that names each Ray cluster still started from such an environment or Jupyter server.
+  Once no new warnings appear, set the value to `required`.
+  `disabled` keeps the behaviour of 5.2, without the fix.
+  Set the value in your Helm values, because the next upgrade resets a change made in the cluster configuration.
+- **Ray dashboard.**
+  Its Ray Data page no longer shows figures read from Prometheus; its metric panels are unchanged.
+
+### Grafana sign-in { #upgrade-grafana-sign-in }
+
+5.3 addresses vulnerabilities in Grafana.
+While the upgrade replaces the Grafana and Hopsworks pods, Grafana dashboards opened from Hopsworks answer 401; they work again once both run the new release.
+Because of a security fix, remove any `auth.proxy` settings from the `grafana.ini` key under `grafana.grafana` in your own values.
+If your values set `grafana.grafana.extraSecretMounts`, add the chart's `assertion-key` entry to your list, since your list replaces the chart's: the Secret `grafana-assertion-key` at `/etc/grafana/assertion`, with the item `jwks.json`.
+`helm upgrade` stops with an error that names the entry until the list has it.
+
+### Knative mode is deprecated { #upgrade-knative-mode-deprecated }
+
+!!! warning "Knative mode is deprecated"
+    Hopsworks 5.4 removes Knative and Istio.
+    Prepare while on 5.3, as described in [5.3.x to 5.4.x][upgrade-53-to-54].
+
+- **New deployments run in Standard mode.**
+  The UI no longer offers Knative mode, and creating a Knative-mode deployment from the Python SDK or the REST API fails with error `240082`.
+- **Existing Knative-mode deployments keep working** until their owners [convert them to Standard mode][knative-mode-deprecated].
+  `helm upgrade` prints how many of them are running.
+- **To allow new Knative-mode deployments until 5.4**, set `hopsworks.variables.kube_knative_mode_allowed: "true"` in your values file.
+  The chart writes the value on every upgrade, so a change in the admin UI lasts only until the next one.
+
+## 5.3.x to 5.4.x { #upgrade-53-to-54 }
+
+!!! info "5.4 is not released yet"
+    This section lists what to prepare on 5.3.
+
+5.4 removes Knative and Istio: model deployments run in Standard mode only, and Envoy Gateway replaces the Istio ingress gateway.
+The 5.4 upgrade does not start while Envoy Gateway is off or a Knative-mode deployment is running.
+
+1. **Enable Envoy Gateway**, as described in [Envoy Gateway][upgrade-envoy-gateway].
+2. **Convert the running Knative-mode deployments.**
+    List them, with `<namespace>` the Hopsworks namespace:
+
+    ```bash
+    kubectl get isvc -A -l serving.hops.works/id,hopsworks-deployment=<namespace> -o json | jq -r '.items[] | select((.status.deploymentMode // .metadata.annotations["serving.kserve.io/deploymentMode"] // "Knative") | test("^(Knative|Serverless)$")) | .metadata.namespace + "/" + .metadata.name'
+    ```
+
+    Their owners [convert each one][knative-mode-deprecated], which restarts it once.
+    Stopped Knative-mode deployments can wait: the 5.4 upgrade converts them.
+3. **Check the HTTPS certificate.**
+    With `kserve.knative.https.enabled`, the Secret named in `kserve.knative.https.credentialsName` must have the type `kubernetes.io/tls`, the only type Envoy Gateway accepts:
+
+    ```bash
+    kubectl get secret -n <namespace> <credentialsName> -o jsonpath='{.type}'
+    ```
+
+4. **Keep the gateway address.**
+    Node ports stay the same, but the upgrade releases the load balancer address of the Istio ingress gateway.
+    To keep it, reserve it before the upgrade:
+
+    - With a cloud load balancer, reserve it with your provider.
+    - With MetalLB, reserve it, for example in an `IPAddressPool` with `autoAssign: false`, and request it for the Envoy Gateway Service with MetalLB's `loadBalancerIPs` annotation in `kserve.envoyGateway.service.annotations`.
+
+    Otherwise, plan to move your DNS records to the new address.
+5. **Move what points at the Istio gateway.**
+    Anything outside the chart that names `istio-ingressgateway`, such as an OpenShift Route or a DNS record, moves to the Envoy Gateway Service `kserve-ingress-gateway`.
+    On AWS with unmanaged load balancers, the target groups in `global.unmanagedLoadBalancers.istio` move to the Envoy Gateway Service; the 5.4 upgrade notes give the steps.
+6. **Check your clients.**
+    Envoy Gateway drops request headers whose names contain an underscore, see [Headers with underscores][upgrade-envoy-gateway], and a request path must name the project exactly, see [Expose the Gateway directly][envoy-gateway].
+    Hopsworks and the Python clients cache the inference endpoint until they restart.
 
 ## Changes from 5.2.2 { #upgrade-changes-from-522 }
 
@@ -50178,7 +51978,9 @@ To configure Authentication methods click on your name in the top right corner o
 On the **Authentication configuration** page you can configure how users authenticate.
 Each control is applied as soon as you change it, there is no save step.
 
-1. **Hopsworks accounts**: when checked, users can register and log in with credentials managed by Hopsworks itself.
+1. **Hopsworks accounts**: users log in with credentials managed by Hopsworks itself.
+   The card shows _On_ unless password sign-in is turned off with the `disable_password_login` variable, which is not changed from this page.
+   Registration is controlled separately: users can register themselves unless `disable_registration` is set, and `disable_registration_ui` only hides the registration form from the login page.
 2. **TOTP Two-factor Authentication**: can be _disabled_, _optional_ or _mandatory_.
    If set to mandatory all users are required to set up two-factor authentication when registering.
 
@@ -50186,11 +51988,12 @@ Each control is applied as soon as you change it, there is no save step.
        If two-factor is set to _mandatory_ on a cluster with preexisting users all users will need to go through lost device recovery step to enable two-factor.
        So consider setting it to _optional_ first and allow users to enable it before setting it to mandatory.
 
-3. **OAuth2**: if your organization already have an identity management system compatible with [OpenID Connect (OIDC)](https://openid.net/connect/) you can configure Hopsworks to use your identity provider by ticking the **OAuth** checkbox.
-   After enabling OAuth you can register your identity provider by clicking on **Add Identity Provider** button.
+3. **OAuth2**: if your organization already have an identity management system compatible with [OpenID Connect (OIDC)](https://openid.net/connect/) you can configure Hopsworks to use your identity provider by turning on the **OAuth** switch.
+   After enabling OAuth you can register your identity provider by clicking **Add identity provider**.
+   Registered providers are listed in a table, where the pencil and trash icons edit or remove one.
    See [Create client](./oauth2/create-client.md) for details.
 4. **LDAP/Kerberos**: if your organization is using LDAP or Kerberos to manage users and services you can configure Hopsworks to use it as the user management system.
-   You can enable LDAP/Kerberos by ticking the **LDAP/Kerberos** checkbox and choosing LDAP or Kerberos.
+   You can enable it by turning on the **LDAP / Kerberos** switch and choosing LDAP or Kerberos.
    For more information on how to configure LDAP and Kerberos see [Configure LDAP](./ldap/configure-ldap.md) and [Configure Kerberos](./ldap/configure-krb.md).
 
 <figure>
@@ -50198,8 +52001,7 @@ Each control is applied as soon as you change it, there is no save step.
   <figcaption>Setup Authentication Methods</figcaption>
 </figure>
 
-In the figure above we see a cluster with Hopsworks accounts enabled, Two-factor authentication disabled, and both
-OAuth and LDAP/Kerberos unchecked.
+In the figure above, two-factor authentication is disabled, OAuth is on with one identity provider, and LDAP/Kerberos is off.
 
 ================================================================================
 # Register an Identity Provider
@@ -50218,7 +52020,7 @@ Acquired a _client id_ and a _client secret_ from your identity provider.
 
 ### Step 1: Register a client
 
-After acquiring the _client id_ and _client secret_ create the client in Hopsworks by [enabling OAuth2](../auth.md) and clicking on _add another identity provider_ in the [Authentication configuration page](../auth.md).
+After acquiring the _client id_ and _client secret_ create the client in Hopsworks by [enabling OAuth2](../auth.md) and clicking on _Add identity provider_ in the [Authentication configuration page](../auth.md).
 Then set base uri of your identity provider in _Connection URL_ give a name to your identity provider (the name will be used in the login page as an alternative login method) and set the _client id_ and _client secret_ in their respective fields, as shown in the figure below.
 
 <figure>
@@ -50598,18 +52400,18 @@ See [Server Configuration for LDAP](./configure-server.md#step-1-server-configur
 ### Step 1: Enable LDAP
 
 After configuring the server you can configure Authentication methods by clicking on your name in the top right corner of the navigation bar and choosing *Cluster Settings* from the dropdown menu.
-On the *Authentication* page, found under *Security & Access* in the left sidebar of **Cluster Settings**, you can enable LDAP by clicking on the LDAP checkbox.
+On the *Authentication* page, found under *Security & Access* in the left sidebar of **Cluster Settings**, you can enable LDAP by turning on the **LDAP / Kerberos** switch and choosing **LDAP**.
 
-If LDAP/Kerberos checkbox is not checked make sure that you configured your application server and enable it by clicking on the checkbox.
+If the switch is off, make sure that you configured your application server, then turn it on.
 
 <figure>
-  <img src="../../../../assets/images/admin/auth-config.png" alt="Authentication config" />
+  <img src="../../../../assets/images/admin/ldap/auth-config-ldap.png" alt="The Authentication page with LDAP sign-in turned on" />
   <figcaption>Setup Authentication Methods</figcaption>
 </figure>
 
 ### Step 2: Edit configuration
 
-Finally, click on edit configuration and fill in the attributes.
+Finally, click the pencil icon in the LDAP row and fill in the attributes.
 
 <figure>
   <img src="../../../../assets/images/admin/ldap/configure-ldap.png" alt="LDAP config" />
@@ -50678,19 +52480,18 @@ See [Server Configuration for Kerberos](./configure-server.md#step-2-server-conf
 ### Step 1: Enable Kerberos
 
 After configuring the server you can configure Authentication methods by clicking on your name in the top right corner of the navigation bar and choosing *Cluster Settings* from the dropdown menu.
-On the *Authentication* page, found under *Security & Access* in the left sidebar of **Cluster Settings**, you can enable Kerberos by clicking on the Kerberos checkbox.
+On the *Authentication* page, found under *Security & Access* in the left sidebar of **Cluster Settings**, you can enable Kerberos by turning on the **LDAP / Kerberos** switch and choosing **Kerberos**.
 
-If LDAP/Kerberos checkbox is not checked, make sure that you configured your application server and enable it by
-clicking on the checkbox.
+If the switch is off, make sure that you configured your application server, then turn it on.
 
 <figure>
-  <img src="../../../../assets/images/admin/ldap/auth-config-krb.png" alt="Authentication config" />
+  <img src="../../../../assets/images/admin/ldap/auth-config-krb.png" alt="The Authentication page with Kerberos sign-in turned on" />
   <figcaption>Setup Authentication Methods</figcaption>
 </figure>
 
 ### Step 2: Edit configuration
 
-Finally, click on edit configuration and fill in the attributes.
+Finally, click the pencil icon in the Kerberos row and fill in the attributes.
 
 <figure>
   <img src="../../../../assets/images/admin/ldap/configure-krb.png" alt="Kerberos config" />
@@ -52134,15 +53935,15 @@ Saving needs no redeploy: every Hopsworks instance derives its schedule from the
 ### A single project's allowance
 
 The cluster-wide maximum is a ceiling on the deployment; how many catalogs any one project may create is set per project.
-Open **Cluster Settings** → **Projects**, click **Edit configuration** on the project's row, and scroll to **Query engine**, **Trino catalogs**, just after the Kafka topic quota.
+Open **Cluster Settings** → **Projects**, click the pencil icon on the project's row, and on the **Quotas** tab find **Trino catalogs** in the **Query engine** panel, just after the Kafka topic quota.
 
 <figure>
   <img src="../../../assets/images/admin/trino/project-catalog-limit.png" alt="A project's Trino catalog allowance" />
-  <figcaption>The project's catalog count, its own limit, and the unlimited checkbox</figcaption>
+  <figcaption>The project's catalog count, its own limit, and the Unlimited checkbox</figcaption>
 </figure>
 
 A new project starts on the cluster default (`trino_catalog_max_per_project`, 10), so raising one project here raises that project only.
-Checking **unlimited** removes the project's own bound, leaving only the cluster-wide ceiling; a limit of 0 blocks new catalogs in the project.
+Checking **Unlimited** removes the project's own bound, leaving only the cluster-wide ceiling; a limit of 0 blocks new catalogs in the project.
 Both bounds apply to a create: the project must be under its own allowance, and the cluster must be under the ceiling.
 
 ### The wait for a quiet moment
@@ -52689,7 +54490,10 @@ These roles are automatically created and managed by Hopsworks to maintain prope
 
 With the semantic layer enabled, the role of a Data owner or Data scientist also has access to that member's semantic connection of the project, named `Semantic__<project_name>__<username>_superset`, as described in [Dashboards in Superset][semantic-superset-access].
 
-## Database Connections
+<!-- markdownlint-disable-next-line MD042 -->
+[](){ #database-connections }
+
+## Database Connections { #superset-database-connections }
 
 Superset uses database connections to access data from the Hopsworks Feature Store.
 Database connections are created automatically based on project configuration and Feature Store setup.
@@ -52711,7 +54515,8 @@ Each project member has up to two database connections to the Feature Store, cre
 - **Backend**: MySQL
 - **Purpose**: Access to the Online Feature Store for exploration
 - **Use cases**: Real-time dashboards, monitoring online features
-- **Created when**: An Online Feature Store is created in the project
+- **Created when**: The project has an Online Feature Store, for each Data owner and Data scientist, and for each Feature store restricted member who holds a grant on an online feature group
+- **Deleted when**: The member loses access to the project's online database: they are removed, their role changes to Observer or to Feature store restricted without a grant on an online feature group, or their last such grant is revoked or its feature group is deleted or stops serving online
 
 #### Offline Feature Store Connection (Trino)
 
@@ -52743,6 +54548,12 @@ Database connections support various capabilities indicated in the connections l
 ### Managing Connections
 
 Database connections are automatically created and configured by Hopsworks.
+Hopsworks also deletes them: a member's online feature store connection when the member loses access to the online database, both of a removed member's Feature Store connections, and every member's connections when a project is deleted.
+Superset deletes the saved queries and SQL Lab tabs on a connection with it.
+Superset refuses to delete a connection that datasets or alerts use, or a chart that a report uses, so Hopsworks deletes a connection together with its datasets, the charts built on them, and the alerts and reports on those charts or on the connection.
+Dashboards keep their other charts.
+The project members page warns a Data owner before a change that deletes Superset content, see [What happens to a member's Superset content][member-superset-content].
+
 Manual connection management is typically not required, but administrators can:
 
 - View connection details and properties
@@ -53394,6 +55205,10 @@ The exception applies to pods labelled `serving.hops.works/model-server: triton`
 
 ## Knative
 
+!!! warning "Knative mode is deprecated"
+    Hopsworks 5.4 removes Knative mode, so this section applies only to existing Knative-mode deployments.
+    Their owners can [convert them to Standard mode][knative-mode-deprecated].
+
 In Knative mode, Knative resolves the image tag to a digest before it creates a revision.
 When the Knative controller cannot resolve the tag, for example because it cannot authenticate to the registry or verify its TLS certificate, the deployment fails before a pod is created.
 Registries listed in `registries-skipping-tag-resolving` of Knative's `config-deployment` ConfigMap skip this step.
@@ -53484,7 +55299,7 @@ curl -H "authorization: ApiKey <api_key>" \
 ```json
 {"items": [
   {"variant": "VLLM", "tags": ["v0.34.0", "v0.32.0"], "defaultTag": "v0.34.0"},
-  {"variant": "VLLM_OMNI", "tags": ["v0.32.0"], "defaultTag": "v0.32.0"}
+  {"variant": "VLLM_OMNI", "tags": ["v0.34.0"], "defaultTag": "v0.34.0"}
 ]}
 ```
 
@@ -53908,6 +55723,20 @@ Source: https://docs.hopsworks.ai/latest/setup_installation/common/helm_chart_va
 # RonDB values { #helm-values-rondb }
 
 Values under `rondb` configure RonDB, the online feature store database, installed from the RonDB Helm chart.
+
+<!-- BEGIN GENERATED VALUES -->
+
+_The values table is generated from the Hopsworks Helm chart during the documentation build._
+
+<!-- END GENERATED VALUES -->
+
+================================================================================
+# semantic-gateway
+Source: https://docs.hopsworks.ai/latest/setup_installation/common/helm_chart_values/semantic-gateway/
+
+# Semantic gateway values { #helm-values-semantic-gateway }
+
+Values under `semantic-gateway` configure the service that runs semantic layer queries on Trino and serves the REST, Arrow Flight SQL and GraphQL APIs.
 
 <!-- BEGIN GENERATED VALUES -->
 
@@ -57458,6 +59287,7 @@ Do not hand-edit the tables below; regenerate them instead.
 | 240077 | `SERVING_SHARING_NOT_SUPPORTED` | 400 BAD_REQUEST | Only a vLLM deployment served by the LLM gateway can be shared with other projects. |
 | 240078 | `SERVING_SHARING_DISABLED` | 400 BAD_REQUEST | Sharing deployments with other projects is disabled on this cluster. |
 | 240079 | `SERVING_SHARING_PROJECT_NOT_FOUND` | 404 NOT_FOUND | The project to share the deployment with does not exist or is the owner of the deployment. |
+| 240082 | `KNATIVE_MODE_DEPRECATED` | 400 BAD_REQUEST | Knative mode is deprecated: new deployments and mode changes must use Standard mode |
 
 ## InferenceErrorCode
 
