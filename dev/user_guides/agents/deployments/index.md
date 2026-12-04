@@ -17,7 +17,7 @@ For a fire-and-forget run that does a job and exits, use [Agent Tasks][how-to-ru
 
 ## Where to find it in the UI
 
-In the project sidebar, go to **Agents** and then **Agent Deployments**.
+In the project sidebar, go to **AI** and then **Agent Deployments**.
 Each agent's page shows its status, logs and configuration, its traces, and an **Evaluation** tab for its suites, monitors and analysis.
 **Chat in panel** at the top opens a chat panel beside the page to talk to it, and **Open in chat app** opens its [chat app][share-an-agent-through-a-chat-app].
 
@@ -83,6 +83,7 @@ print(reply.text)
 The entry is a `.py` file, or a directory with a `pyproject.toml` that is built as a package.
 `deploy_agent` creates the agent on the first call and updates it on the next ones.
 It leaves the agent's running state alone, so after changing the code call `agent.restart()` to roll a running agent onto it.
+An agent built on `AgentApp` with no stored memory policy is given one with every tier on, see [Agent Memory][agent-memory]; pass `memory=False` to deploy it without.
 `requirements` are installed into `environment`, a Python environment of the project that is created when it does not exist yet.
 
 The same lifecycle from the terminal:

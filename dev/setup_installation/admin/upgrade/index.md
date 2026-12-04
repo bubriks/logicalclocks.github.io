@@ -13,7 +13,7 @@ The commands assume Hopsworks is installed in the `hopsworks` namespace.
 | ------- | ---------- | ----------------- |
 | [5.0.x to 5.1.x][upgrade-50-to-51] | 1.3.x to 2.19.x | Kubernetes 1.34 or later before the upgrade, a first Helm 4 upgrade, and from 5.0.13 or earlier to 5.1.2 or later [the Trino query history][upgrade-trino-query-history]. |
 | [5.1.x to 5.2.x][upgrade-51-to-52] | 2.19.x to 3.8.0: upgrade to 5.2.1 or later | The index pass, Kafka moves to KRaft, KEDA, Kubernetes 1.37 only afterwards, Trino, from 5.2.2 [OnlineFS and the schema migrations][upgrade-changes-from-522], from 5.2.3 with your own image registry [the Envoy image of Python apps][upgrade-changes-from-523], and from 5.2.5 [Istio 1.30][upgrade-istio-130]. |
-| [5.2.x to 5.3.x][upgrade-52-to-53] | stays on 3.8.0 | [Additional prerequisites][upgrade-additional-prerequisites], [Strimzi 1.3][upgrade-strimzi-13] with central before its satellites, ICEBERG feature groups in Trino, the Filebeat registry, with your own pipelines, outputs or plugins [Logstash 9][upgrade-logstash-9], the memory of the OTLP sidecar of agent deployments, [Ray clusters][upgrade-ray-clusters], with your own Grafana settings [Grafana sign-in][upgrade-grafana-sign-in], from 5.2.5 or later [Istio 1.31][upgrade-istio-131], [Envoy Gateway][upgrade-envoy-gateway] and [LLM Gateway][upgrade-llm-gateway] when turned on, [Knative mode deprecated][upgrade-knative-mode-deprecated], with an external Kafka [the topics Hopsworks creates and deletes on it][upgrade-byok-topics], [notification topics and shared feature stores][upgrade-notification-topics], [the statistics settings][upgrade-statistics-defaults], from 5.2.0 [the subset shares in Trino][upgrade-trino-subset-shares] and the OpenSearch security configuration, and from 5.2.0 or 5.2.1 [OnlineFS and the schema migrations][upgrade-changes-from-522]. |
+| [5.2.x to 5.3.x][upgrade-52-to-53] | stays on 3.8.0 | [Additional prerequisites][upgrade-additional-prerequisites], with applications or tools that run SQL on the RonDB SQL nodes [local storage engines refused][upgrade-serving-storage-engines], [Strimzi 1.3][upgrade-strimzi-13] with central before its satellites, ICEBERG feature groups in Trino, the Filebeat registry, with your own pipelines, outputs or plugins [Logstash 9][upgrade-logstash-9], the memory of the OTLP sidecar of agent deployments, [Ray clusters][upgrade-ray-clusters], [running Jupyter servers][upgrade-53-jupyter-servers], with your own Grafana settings [Grafana sign-in][upgrade-grafana-sign-in], from 5.2.5 or later [Istio 1.31][upgrade-istio-131], [Envoy Gateway][upgrade-envoy-gateway] and [LLM Gateway][upgrade-llm-gateway] when turned on, [Knative mode deprecated][upgrade-knative-mode-deprecated], with an external Kafka [the topics Hopsworks creates and deletes on it][upgrade-byok-topics], [notification topics and shared feature stores][upgrade-notification-topics], [the statistics settings][upgrade-statistics-defaults], from 5.2.0 [the subset shares in Trino][upgrade-trino-subset-shares] and the OpenSearch security configuration, and from 5.2.0 or 5.2.1 [OnlineFS and the schema migrations][upgrade-changes-from-522]. |
 
 ## Before every upgrade { #upgrade-before-every-upgrade }
 
@@ -363,6 +363,65 @@ On the upgrade to 5.3:
   Later restarts and upgrades resume from the registry.
 - Leave the existing contents of `/var/lib/filebeat-data` in place.
   Nothing in the chart reads them, and they may belong to another Filebeat on the node.
+
+### Local storage engines on the SQL nodes { #upgrade-serving-storage-engines }
+
+From 5.3, with the RonDB the chart deploys, the SQL nodes of the `mysqlds` StatefulSet, which serve `mysql.service.consul`, refuse to create a table in a local storage engine: InnoDB, MyISAM, MEMORY, ARCHIVE, CSV, BLACKHOLE, MRG_MYISAM and FEDERATED, the list in `rondb.rondb.mysql.config.disabledStorageEngines`.
+A table in one of them lives on the one SQL node that created it: the other SQL nodes do not see it and it is not replicated.
+The DDL SQL node, where the schema migrations run, keeps the local engines, and a cluster that disables the DDL SQL node (`rondb.rondb.meta.ddlMySQLd.enabled: false`) disables no engine.
+Applications and tools that run SQL on these SQL nodes need a check before the upgrade:
+
+- **Temporary tables fail.**
+  `CREATE TEMPORARY TABLE` without an engine uses InnoDB, the default engine of temporary tables, so it fails with error 3161, `Storage engine InnoDB is disabled (Table creation is disallowed).`, even when the application never chose an engine.
+  NDB does not hold temporary tables either, so a workload that creates temporary tables has to stop doing so on these SQL nodes.
+- **A local engine named in DDL fails.**
+  `CREATE TABLE ... ENGINE=InnoDB`, or `ALTER TABLE ... ENGINE=` one of the engines above, fails with the same error.
+  A table created without an engine is an NDB table, as before.
+- **Existing local tables are not converted to NDB.**
+  The setting only refuses new ones.
+  A SQL node keeps its data directory on an `emptyDir` volume, so a local table is lost when its SQL node restarts, and the upgrade restarts every SQL node.
+
+Before the upgrade, list the local tables of every SQL node.
+The commands run SQL as the RonDB `root` user, whose password the `mysqld` container reads from its own environment, and stop with an error when they cannot list the SQL node pods, find none, or a query fails:
+
+```sh
+bash -eu > local-tables.tsv <<'EOF' && sort -k2,3 local-tables.tsv
+NAMESPACE=hopsworks
+PODS=$(kubectl get pods -n "$NAMESPACE" -l rondbService=mysqld -o name)
+if [ -z "$PODS" ]; then
+  echo "No SQL node pods in namespace $NAMESPACE" >&2
+  exit 1
+fi
+for pod in $PODS; do
+  kubectl exec "$pod" -n "$NAMESPACE" -c mysqld -- sh -c \
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -N -e "$1"' sh \
+    "SELECT @@hostname, table_schema, table_name, engine, table_rows FROM information_schema.tables
+     WHERE engine <> 'ndbcluster'
+       AND table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys', 'ndbinfo')"
+done
+EOF
+```
+
+Each line gives the SQL node pod, the database, the table, its engine and its approximate number of rows.
+Keep the tables you need before the upgrade:
+
+- **A table listed once** becomes an NDB table, with its rows, that every SQL node sees, when you convert it on its pod:
+
+    ```sh
+    kubectl exec <pod> -n hopsworks -c mysqld -- sh -c \
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -e "$1"' sh \
+      'ALTER TABLE `<database>`.`<table>` ENGINE=ndbcluster'
+    ```
+
+- **A table listed for more than one pod** holds different rows on each, and converting one copy makes an NDB table with that copy's rows only.
+  `cut -f2,3 local-tables.tsv | sort | uniq -d` lists these tables.
+  Export every copy from its own pod, merge the rows into one NDB table, and check the merged table against the exports before the upgrade:
+
+    ```sh
+    kubectl exec <pod> -n hopsworks -c mysqld -- sh -c \
+      'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot "$1" "$2"' sh \
+      <database> <table> > <database>.<table>.<pod>.sql
+    ```
 
 ### Logstash 9 { #upgrade-logstash-9 }
 
@@ -753,8 +812,8 @@ A project table that cannot be repaired can be dropped, so that the step moves t
 
 ```sh
 NAMESPACE=hopsworks
-ROOT_PW=$(kubectl get secret mysql-users-secrets -n "$NAMESPACE" -o jsonpath='{.data.root}' | base64 -d)
-kubectl exec mysqlds-0 -n "$NAMESPACE" -c mysqld -- env MYSQL_PWD="$ROOT_PW" mysql -uroot -e \
+kubectl exec mysqlds-0 -n "$NAMESPACE" -c mysqld -- sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -e "$1"' sh \
   'DROP TABLE `<database>`.kafka_offsets'
 ```
 
@@ -763,11 +822,30 @@ OnlineFS then has no offsets for the online topics of that project and reads the
 The move has finished when every OnlineFS pod is `Running`, the Job has completed, and no project table is left:
 
 ```sh
-kubectl exec mysqlds-0 -n "$NAMESPACE" -c mysqld -- env MYSQL_PWD="$ROOT_PW" mysql -uroot -N -e \
+kubectl exec mysqlds-0 -n "$NAMESPACE" -c mysqld -- sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -N -e "$1"' sh \
   "SELECT table_schema FROM information_schema.tables WHERE table_name = 'kafka_offsets' AND table_schema <> 'onlinefs'"
 ```
 
 [Kafka offsets][onlinefs-offsets-admin] in `Cluster Settings` → `OnlineFS` then shows the moved offsets as the current offset of each partition.
+
+### Jupyter terminals and settings { #upgrade-53-jupyter-settings }
+
+From 5.3, on Jupyter servers that mount HopsFS, a JupyterLab terminal starts in the user's home directory in the project, `/hopsfs/Users/<username>`, instead of the project root, `/hopsfs`.
+The upgrade sets the new default of `hopsworks.variables.jupyter_shell_command`.
+If your values set `hopsworks.variables.jupyter_shell_command`, your command is kept, and terminals start where it says.
+
+JupyterLab settings, plugin choices and layout now persist in `Users/<username>/.jupyter` in each project, as described in [Customize Jupyter][jupyterlab-settings].
+This applies to Jupyter servers that mount HopsFS and run on an environment built on a 5.3 base image.
+The Helm chart mounts HopsFS unless `hopsworks.hopsfsMount.enabled` is `false`.
+With the HDFS contents manager, settings last for one server session.
+Environments built on an earlier base image keep their settings for one session, as before, until they are rebuilt.
+
+### Jupyter servers { #upgrade-53-jupyter-servers }
+
+Because of a security fix, stop the Jupyter servers that are running when you upgrade: a server keeps the settings it started with until it is stopped.
+In Jupyter kernels and terminals, the notebook root is in `JUPYTER_SERVER_ROOT`.
+A custom `hopsworks.variables.jupyter_shell_command`, or a script, that reads `JUPYTER_DATA_DIR` for it should read `JUPYTER_SERVER_ROOT` instead.
 
 ### Search index rebuild { #upgrade-53-search-reindex }
 
@@ -790,6 +868,7 @@ Before enabling, as listed under [How to enable it][llm-gateway-enable]:
   Once the feature is on, such a deployment answers `404` through the Istio ingress and is not served by the LLM Gateway; it keeps answering through the Envoy Gateway.
 - Check cert-manager, a network plugin that enforces NetworkPolicies, and the backend's grants in the release namespace.
 - On an airgapped cluster, mirror the four images.
+- If your values restate the Prometheus `scrape_configs`, keep the chart's two `gen_ai_*` relabel rules, or rendering fails while [external providers][llm-gateway-external-providers] are on.
 
 Enable with one `helm upgrade`: no predictive pod, Knative pod or `kserve-ingress-gateway` pod restarts, and the AI Gateway's Envoy pods roll once when the first route attaches.
 Data Owners can then turn the LLM Gateway off per project and per deployment, both on by default.
@@ -811,8 +890,8 @@ The command runs SQL as the RonDB `root` user on the chart's `mysqlds-0` pod; wi
 
 ```sh
 NAMESPACE=hopsworks
-ROOT_PW=$(kubectl get secret mysql-users-secrets -n "$NAMESPACE" -o jsonpath='{.data.root}' | base64 -d)
-kubectl exec mysqlds-0 -n "$NAMESPACE" -c mysqld -- env MYSQL_PWD="$ROOT_PW" mysql -uroot -e \
+kubectl exec mysqlds-0 -n "$NAMESPACE" -c mysqld -- sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -e "$1"' sh \
   "SELECT p.projectname, s.name FROM hopsworks.serving_depl_component c
    JOIN hopsworks.serving_deployment d ON d.id = c.serving_depl_id
    JOIN hopsworks.serving s ON s.id = d.serving_id
