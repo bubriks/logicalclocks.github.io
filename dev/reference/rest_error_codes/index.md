@@ -454,6 +454,7 @@ Do not hand-edit the tables below; regenerate them instead.
 | 150129 | `TEAM_ROLE_CHANGE_IN_PROGRESS` | 409 CONFLICT | The role is being changed by someone else, try again. |
 | 150130 | `ROLE_NOT_ASSIGNABLE` | 403 FORBIDDEN | Your role cannot give this role, or change this member's role: it has permissions your role does not. |
 | 150131 | `MEMBER_OWNS_SEMANTIC_PROJECTS` | 409 CONFLICT | The member owns semantic projects, which must be transferred to another data owner first. |
+| 150132 | `FACTORY_NEEDS_PLATFORM_INTELLIGENCE` | 403 FORBIDDEN | This factory needs Platform Intelligence, which this project cannot use. |
 
 ## UserErrorCode
 
@@ -1133,6 +1134,10 @@ Do not hand-edit the tables below; regenerate them instead.
 | 270378 | `ONLINEFS_OFFSET_CHANGE_INVALID` | 400 BAD_REQUEST | Invalid OnlineFS offset change. |
 | 270379 | `ILLEGAL_S3_CONNECTOR_ENDPOINT` | 400 BAD_REQUEST | Illegal S3 connector endpoint. |
 | 270380 | `STORAGE_CONNECTOR_HAS_FILES_JOBS` | 400 BAD_REQUEST | Delete the files ingestion jobs of the data source before deleting the data source. |
+| 270383 | `CONFLUENCE_ACCESS_ERROR` | 400 BAD_REQUEST | Confluence could not be read with the data source's URL and credentials. |
+| 270384 | `CONFLUENCE_CONNECTOR_PINNED` | 400 BAD_REQUEST | The deployment and URL of a Confluence data source cannot change while it has sync jobs. |
+| 270385 | `SOURCE_SYNC_JOB_ERROR` | 400 BAD_REQUEST | The sync job could not be set up. |
+| 270386 | `SOURCE_SYNC_JOB_EXISTS` | 409 CONFLICT | A sync job of that name already exists. |
 
 ## AirflowErrorCode
 
@@ -1425,6 +1430,8 @@ Do not hand-edit the tables below; regenerate them instead.
 | 520018 | `LLM_NOT_CONFIGURED_FOR_PROJECT` | 400 BAD_REQUEST | No LLM is configured for this project. |
 | 520019 | `LLM_PROVIDER_UNKNOWN` | 503 SERVICE_UNAVAILABLE | The LLM gateway state could not be read. |
 | 520020 | `LLM_ACCESS_DENIED` | 403 FORBIDDEN | The LLM gateway does not admit this user. |
+| 520021 | `FILE_CLASSIFICATION_FAILED` | 500 INTERNAL_SERVER_ERROR | File classification failed. |
+| 520022 | `FILE_PATTERNS_FAILED` | 500 INTERNAL_SERVER_ERROR | Turning the request into file patterns failed. |
 
 ## FeatureStoreMetricsErrorCode
 

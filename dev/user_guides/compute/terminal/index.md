@@ -46,8 +46,16 @@ The session comes with tooling preinstalled:
 - `git` works against your configured [Git providers][how-to-configure-a-git-provider]; upload an SSH key to `~/.ssh` or add a GitHub access token in Account Settings.
 - `claude`, `codex`, `opencode` and `copilot` start a Claude Code, OpenAI Codex CLI, OpenCode or GitHub Copilot CLI session, and in the Python terminal `pi` and `hermes` start a pi or Hermes Agent session.
   Each one has the Hopsworks skills, reads the instructions Hopsworks writes into `AGENTS.md` in your home directory when started there, and keeps its login and sessions in HopsFS across sessions.
+- `pdftotext` and `pdfinfo` (poppler-utils) read a PDF's text and metadata from the shell; `pdftotext -l 2 <file>.pdf - | head -c 4000` prints the beginning of its first two pages.
 - Right-click opens a menu to split the terminal horizontally or vertically (tmux).
 - Selecting text with the left mouse button copies it to your clipboard.
+
+## GitHub Copilot { #terminal-github-copilot }
+
+Run `github-login` once in a project's Terminal to log the GitHub CLI in to your cluster's GitHub host, github.com or your organization's GitHub Enterprise Cloud tenant (`<tenant>.ghe.com`).
+The Terminal shows the one-time code and opens the host's device page; the login is kept in your HopsFS home, and `copilot` signs in with it when it has no login of its own.
+Inside `copilot`, `/login` signs in to Copilot alone.
+Your administrator sets the cluster's GitHub host, see [GitHub Copilot Enterprise][github-copilot].
 
 ## Session controls
 

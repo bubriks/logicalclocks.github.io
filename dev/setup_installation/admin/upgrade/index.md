@@ -13,14 +13,14 @@ The commands assume Hopsworks is installed in the `hopsworks` namespace.
 | ------- | ---------- | ----------------- |
 | [5.0.x to 5.1.x][upgrade-50-to-51] | 1.3.x to 2.19.x | Kubernetes 1.34 or later before the upgrade, a first Helm 4 upgrade, and from 5.0.13 or earlier to 5.1.2 or later [the Trino query history][upgrade-trino-query-history]. |
 | [5.1.x to 5.2.x][upgrade-51-to-52] | 2.19.x to 3.8.0: upgrade to 5.2.1 or later | The index pass, Kafka moves to KRaft, KEDA, Kubernetes 1.37 only afterwards, Trino, from 5.2.2 [OnlineFS and the schema migrations][upgrade-changes-from-522], from 5.2.3 with your own image registry [the Envoy image of Python apps][upgrade-changes-from-523], and from 5.2.5 [Istio 1.30][upgrade-istio-130]. |
-| [5.2.x to 5.3.x][upgrade-52-to-53] | stays on 3.8.0 | [Additional prerequisites][upgrade-additional-prerequisites], with applications or tools that run SQL on the RonDB SQL nodes [local storage engines refused][upgrade-serving-storage-engines], [Strimzi 1.3][upgrade-strimzi-13] with central before its satellites, ICEBERG feature groups in Trino, the Filebeat registry, with your own pipelines, outputs or plugins [Logstash 9][upgrade-logstash-9], the memory of the OTLP sidecar of agent deployments, [Ray clusters][upgrade-ray-clusters], [running Jupyter servers][upgrade-53-jupyter-servers], with your own Grafana settings [Grafana sign-in][upgrade-grafana-sign-in], from 5.2.5 or later [Istio 1.31][upgrade-istio-131], [Envoy Gateway][upgrade-envoy-gateway] and [LLM Gateway][upgrade-llm-gateway] when turned on, [Knative mode deprecated][upgrade-knative-mode-deprecated], with an external Kafka [the topics Hopsworks creates and deletes on it][upgrade-byok-topics], [notification topics and shared feature stores][upgrade-notification-topics], [the statistics settings][upgrade-statistics-defaults], from 5.2.0 [the subset shares in Trino][upgrade-trino-subset-shares] and the OpenSearch security configuration, and from 5.2.0 or 5.2.1 [OnlineFS and the schema migrations][upgrade-changes-from-522]. |
+| [5.2.x to 5.3.x][upgrade-52-to-53] | stays on 3.8.0 | [Additional prerequisites][upgrade-additional-prerequisites], with applications or tools that run SQL on the RonDB SQL nodes [local storage engines refused][upgrade-serving-storage-engines], [Strimzi 1.3][upgrade-strimzi-13] with central before its satellites, ICEBERG feature groups in Trino, the Filebeat registry, with your own pipelines, outputs or plugins [Logstash 9][upgrade-logstash-9], the memory of the OTLP sidecar of agent deployments, [Ray clusters][upgrade-ray-clusters], [running Jupyter servers][upgrade-53-jupyter-servers], with your own Grafana settings [Grafana sign-in][upgrade-grafana-sign-in], from 5.2.5 or later [Istio 1.31][upgrade-istio-131], [Envoy Gateway][upgrade-envoy-gateway] and [LLM Gateway][upgrade-llm-gateway] when turned on, [Knative mode deprecated][upgrade-knative-mode-deprecated], with satellites [the satellite projects][upgrade-53-satellite-projects], with an external Kafka [the topics Hopsworks creates and deletes on it][upgrade-byok-topics], [notification topics and shared feature stores][upgrade-notification-topics], [the statistics settings][upgrade-statistics-defaults], from 5.2.0 [the subset shares in Trino][upgrade-trino-subset-shares] and the OpenSearch security configuration, and from 5.2.0 or 5.2.1 [OnlineFS and the schema migrations][upgrade-changes-from-522]. |
 
 ## Before every upgrade { #upgrade-before-every-upgrade }
 
 1. Take a backup and check that it completed, as described in [Disaster Recovery][disaster-recovery].
 2. Pass `helm upgrade --timeout` long enough for the hooks of that upgrade.
    The upgrade from 5.1.x to 5.2.x has two that can run for hours: the [OpenSearch index pass][opensearch-set-the-timeout] and the [Kafka migration][kafka4-kraft-upgrade].
-3. If you run satellite clusters, read the order in which they upgrade relative to the central cluster, for [OpenSearch][opensearch-satellite-clusters], for [Kafka][kafka4-before-you-start] from 5.1.x to 5.2.x and for [Strimzi 1.3][upgrade-strimzi-13], and leave [KEDA][keda-satellite-clusters] out of them.
+3. If you run satellite clusters, read the order in which they upgrade relative to the central cluster, for [OpenSearch][opensearch-satellite-clusters], for [Kafka][kafka4-before-you-start] from 5.1.x to 5.2.x and for Strimzi [0.45.2][upgrade-strimzi-0452] and [1.3][upgrade-strimzi-13], and leave [KEDA][keda-satellite-clusters] out of them.
 4. If this is the first upgrade of the release with Helm 4, read [Upgrading with Helm 4][upgrading-with-helm-4] first.
 
 ## 5.0.x to 5.1.x { #upgrade-50-to-51 }
@@ -985,6 +985,17 @@ Platform Intelligence stays off after the upgrade until an administrator:
 
 Remove the three values from your values files: the chart no longer uses them, and Helm keeps the values of every release.
 
+### Ontology systems in `python-feature-pipeline` { #upgrade-53-ontology-environment }
+
+The ontology app moved from the `python-feature-pipeline` image to `python-agent-pipeline`.
+An ontology system whose `system.yaml` records `env.name: python-feature-pipeline` runs its app and jobs in that environment, and they fail at their next start after the upgrade.
+A system in an `ontology-<commit>` clone keeps running, since an upgrade does not change a cloned environment.
+A Data owner of each such system's project moves it, as described under [Upgrade an ontology system][upgrade-an-ontology-system]:
+
+1. Before the upgrade, pause the schedules of the system's jobs and wait until none of them runs.
+2. After the upgrade, move the app and its jobs to `python-agent-pipeline` with the `hops-ontology` skill, which restarts the app.
+3. Resume the schedules.
+
 ### vLLM image versions { #upgrade-vllm-image-versions }
 
 Because of a security fix, new vLLM deployments default to `vllm/vllm-openai:v0.34.0`, which is the only vLLM image version the chart advertises.
@@ -1103,6 +1114,16 @@ Set `kserve.storageInitializer.resources` to keep the old limits.
 - **Ray dashboard.**
   Its Ray Data page no longer shows figures read from Prometheus; its metric panels are unchanged.
 
+### Satellite projects { #upgrade-53-satellite-projects }
+
+Because of a security fix, manage the `onlinefs_connector` and `opensearch_connector` data sources of satellite projects with an administrator's account or API key; requests from other accounts get HTTP 403.
+
+After the upgrade, to address a vulnerability, rotate the passwords that these two data sources hold for the satellite's RonDB and OpenSearch:
+
+- Give the `onlinefs_connector` of each satellite project an account of its own, as described in [Rotate the account's password][satellite-projects-rotate].
+- Rotate the satellite's OpenSearch `admin` password and update the `opensearch_connector` of each satellite project, as described in [Rotate the OpenSearch password][satellite-projects-rotate-opensearch].
+- Contact Hopsworks support to rotate the password of the satellite's `hopsworksroot` account, which the satellite's own services use.
+
 ### Grafana sign-in { #upgrade-grafana-sign-in }
 
 5.3 addresses vulnerabilities in Grafana.
@@ -1163,6 +1184,27 @@ The 5.4 upgrade does not start while Envoy Gateway is off or a Knative-mode depl
 6. **Check your clients.**
     Envoy Gateway drops request headers whose names contain an underscore, see [Headers with underscores][upgrade-envoy-gateway], and a request path must name the project exactly, see [Expose the Gateway directly][envoy-gateway].
     Hopsworks and the Python clients cache the inference endpoint until they restart.
+
+## Changes from 5.0.16 { #upgrade-changes-from-5016 }
+
+These changes ship in 5.0.16 and 5.1.4.
+They apply to an upgrade to 5.0.16 or later from an earlier 5.0 release, and to 5.1.4 or later from an earlier 5.1 release.
+
+### Strimzi 0.45.2 images { #upgrade-strimzi-0452 }
+
+5.0.16 and 5.1.4 deploy rebuilt Strimzi 0.45.2 images, and 5.0.16 moves Strimzi from 0.45.1 to 0.45.2 and Kafka from 3.9.1 to 3.9.2, the versions 5.1 runs.
+
+- **No step before `helm upgrade`.**
+  The Strimzi CRDs are the same in 0.45.1 and 0.45.2.
+- **Kafka restarts.**
+  The operator restarts ZooKeeper, the brokers and the entity operator onto the new images.
+  A single-broker cluster is unavailable while its broker restarts, and OnlineFS catches up afterwards.
+- **Upgrade central before its satellites.**
+  A satellite runs on central's operator, so central's upgrade also restarts the satellite's Kafka.
+  The operator of a central cluster on 5.0.15 or earlier does not run Kafka 3.9.2, which a satellite's upgrade to 5.0.16 sets.
+- **Your own image registry.**
+  Mirror the new tags under `strimzi/` before the upgrade, as [Images to mirror][private-registry-images] describes.
+  Its image list includes the broker image of every Kafka version the operator runs, the satellites' included.
 
 ## Changes from 5.2.2 { #upgrade-changes-from-522 }
 
