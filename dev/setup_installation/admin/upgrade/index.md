@@ -9,11 +9,23 @@ Patch releases carry fixes for the upgrade itself, and these notes are written f
 This page covers upgrades from 5.0.x and later.
 The commands assume Hopsworks is installed in the `hopsworks` namespace.
 
-| Upgrade | OpenSearch | What needs action |
-| ------- | ---------- | ----------------- |
-| [5.0.x to 5.1.x][upgrade-50-to-51] | 1.3.x to 2.19.x | Kubernetes 1.34 or later before the upgrade, a first Helm 4 upgrade, and from 5.0.13 or earlier to 5.1.2 or later [the Trino query history][upgrade-trino-query-history]. |
-| [5.1.x to 5.2.x][upgrade-51-to-52] | 2.19.x to 3.8.0: upgrade to 5.2.1 or later | The index pass, Kafka moves to KRaft, KEDA, Kubernetes 1.37 only afterwards, Trino, from 5.2.2 [OnlineFS and the schema migrations][upgrade-changes-from-522], from 5.2.3 with your own image registry [the Envoy image of Python apps][upgrade-changes-from-523], and from 5.2.5 [Istio 1.30][upgrade-istio-130]. |
-| [5.2.x to 5.3.x][upgrade-52-to-53] | stays on 3.8.0 | [Additional prerequisites][upgrade-additional-prerequisites], with applications or tools that run SQL on the RonDB SQL nodes [local storage engines refused][upgrade-serving-storage-engines], [Strimzi 1.3][upgrade-strimzi-13] with central before its satellites, ICEBERG feature groups in Trino, the Filebeat registry, with your own pipelines, outputs or plugins [Logstash 9][upgrade-logstash-9], the memory of the OTLP sidecar of agent deployments, [Ray clusters][upgrade-ray-clusters], [running Jupyter servers][upgrade-53-jupyter-servers], with your own Grafana settings [Grafana sign-in][upgrade-grafana-sign-in], from 5.2.5 or later [Istio 1.31][upgrade-istio-131], [Envoy Gateway][upgrade-envoy-gateway] and [LLM Gateway][upgrade-llm-gateway] when turned on, [Knative mode deprecated][upgrade-knative-mode-deprecated], with satellites [the satellite projects][upgrade-53-satellite-projects], with an external Kafka [the topics Hopsworks creates and deletes on it][upgrade-byok-topics], [notification topics and shared feature stores][upgrade-notification-topics], [the statistics settings][upgrade-statistics-defaults], from 5.2.0 [the subset shares in Trino][upgrade-trino-subset-shares] and the OpenSearch security configuration, and from 5.2.0 or 5.2.1 [OnlineFS and the schema migrations][upgrade-changes-from-522]. |
+Every upgrade starts with [Before every upgrade][upgrade-before-every-upgrade].
+
+| Step | Sections to read |
+| ---- | ---------------- |
+| Patch upgrade to the latest 5.0 or 5.1 release | Crossing 5.0.14 or 5.1.2, [Trino query history][upgrade-trino-query-history], with the retention set before the first nightly cleanup; crossing 5.1.2, the OpenSearch [security configuration][opensearch-security-configuration] check after the roll; crossing 5.1.3 with the DDL SQL node disabled, [Schema migrations run on the DDL SQL node][upgrade-ddl-sql-node]; crossing 5.0.16 or 5.1.4, [Changes from 5.0.16][upgrade-changes-from-5016], central before its satellites, [Schema migrations wait for the RonDB restart][upgrade-migrations-wait-rondb] and [RonDB disk-column volume with ArgoCD][upgrade-rondb-disk-column-volume]. |
+| [5.0.x to 5.1.x][upgrade-50-to-51] | The whole section, with [Kubernetes 1.34][upgrade-kubernetes-134] or later before the upgrade, a [first upgrade with Helm 4][upgrade-51-helm4], and with satellites the central cluster first ([Satellite clusters on 5.0][upgrade-50-to-51-satellites]); outside it, with the DDL SQL node disabled, [Schema migrations run on the DDL SQL node][upgrade-ddl-sql-node], and the OpenSearch [security configuration][opensearch-security-configuration] check after the roll. |
+| [5.1.x to 5.2.x][upgrade-51-to-52] | The whole section, with the read-only checks in Kafka's [Before you start][kafka4-before-you-start] before the upgrade, any KEDA or OpenShift Custom Metrics Autoscaler already on the Kubernetes cluster removed before it or the chart's [KEDA][upgrade-keda] left off, and [Kubernetes 1.37][upgrade-kubernetes-137] only after it; outside it, before the upgrade, every Changes from 5.2.x section, in the 5.2 docs: [5.2.2][docs-52-upgrade-changes-from-522] · [5.2.3][docs-52-upgrade-changes-from-523] · [5.2.4][docs-52-upgrade-changes-from-524] · [5.2.5][docs-52-upgrade-changes-from-525] · [5.2.6][docs-52-upgrade-changes-from-526] · [5.2.7][docs-52-upgrade-changes-from-527]; for Istio 1.30, [Istio 1.30][upgrade-istio-130] on this page; with satellites, every satellite before the central cluster ([OpenSearch][opensearch-satellite-clusters], [Kafka][kafka4-before-you-start]). |
+| Patch upgrade to the latest 5.2 release | Before the upgrade, the Changes from 5.2.x sections of the releases it crosses, in the 5.2 docs: [5.2.2][docs-52-upgrade-changes-from-522] · [5.2.3][docs-52-upgrade-changes-from-523] · [5.2.4][docs-52-upgrade-changes-from-524] · [5.2.5][docs-52-upgrade-changes-from-525] · [5.2.6][docs-52-upgrade-changes-from-526] · [5.2.7][docs-52-upgrade-changes-from-527]; from 5.2.0, [Feature groups shared with a subset of their features][upgrade-trino-subset-shares] and the OpenSearch [security configuration][opensearch-security-configuration] check after the roll; crossing 5.2.4 with satellites, central before its satellites ([Strimzi 1.3][upgrade-strimzi-13]); crossing 5.2.6, [Istio 1.30][upgrade-istio-130] on this page. |
+| [5.2.x to 5.3.x][upgrade-52-to-53] | The whole section, read before the upgrade: many of its changes need a step before `helm upgrade`, in its values or after it, such as [Additional upgrade prerequisites][upgrade-additional-prerequisites], [Envoy Gateway][upgrade-envoy-gateway], [LLM Gateway][upgrade-llm-gateway], [Local storage engines on the SQL nodes][upgrade-serving-storage-engines], [Logstash 9][upgrade-logstash-9] and [Jupyter servers][upgrade-53-jupyter-servers]. |
+| [5.3.x to 5.4.x][upgrade-53-to-54], prepared on 5.3 | The whole section, on 5.3 before the upgrade, which does not start while [Envoy Gateway][upgrade-envoy-gateway] is off or a Knative-mode deployment is running. |
+
+[docs-52-upgrade-changes-from-522]: https://docs.hopsworks.ai/5.2/setup_installation/admin/upgrade/#upgrade-changes-from-522
+[docs-52-upgrade-changes-from-523]: https://docs.hopsworks.ai/5.2/setup_installation/admin/upgrade/#upgrade-changes-from-523
+[docs-52-upgrade-changes-from-524]: https://docs.hopsworks.ai/5.2/setup_installation/admin/upgrade/#upgrade-changes-from-524
+[docs-52-upgrade-changes-from-525]: https://docs.hopsworks.ai/5.2/setup_installation/admin/upgrade/#upgrade-changes-from-525
+[docs-52-upgrade-changes-from-526]: https://docs.hopsworks.ai/5.2/setup_installation/admin/upgrade/#upgrade-changes-from-526
+[docs-52-upgrade-changes-from-527]: https://docs.hopsworks.ai/5.2/setup_installation/admin/upgrade/#upgrade-changes-from-527
 
 ## Before every upgrade { #upgrade-before-every-upgrade }
 
@@ -218,7 +230,7 @@ OpenSearch stays on 3.8.0.
 An upgrade from 5.2.0 or 5.2.1 also gets the [changes from 5.2.2][upgrade-changes-from-522].
 An upgrade from 5.2.0 also crosses two changes of 5.2.1, described under 5.1.x to 5.2.x: [Feature groups shared with a subset of their features][upgrade-trino-subset-shares], and the OpenSearch [Security configuration][opensearch-security-configuration], which addresses a vulnerability.
 
-Before upgrading, review the [cluster overview permissions][upgrade-cluster-overview-access], [debug terminal credentials][upgrade-debug-terminal-credentials], [Trino resource defaults][upgrade-trino-resource-defaults], and [Hopsworks heap with `auto_jvm: false`][upgrade-hopsworks-heap-percentage].
+Before upgrading, review [Envoy Gateway][upgrade-envoy-gateway] and the [LLM Gateway][upgrade-llm-gateway], both on by default, the [cluster overview permissions][upgrade-cluster-overview-access], [debug terminal credentials][upgrade-debug-terminal-credentials], the [Git custom CA ConfigMap][upgrade-git-custom-ca-label], [Trino resource defaults][upgrade-trino-resource-defaults], and [Hopsworks heap with `auto_jvm: false`][upgrade-hopsworks-heap-percentage].
 
 ### Consul ACL initialization with ArgoCD 3.6.4 { #upgrade-53-consul-argocd-diff }
 
@@ -291,6 +303,65 @@ Upgrade the chart and backend together and wait for both Hopsworks deployments t
 Set `hopsworks.adminDebug.serviceAccountName` in Helm to choose the terminal's account, or leave it empty to run without a mounted Kubernetes token.
 See [Configure the debug terminal][hopsworks-configure-debug-terminal].
 
+### Git custom CA ConfigMap { #upgrade-git-custom-ca-label }
+
+Only clusters that set `git_custom_ca_configmap` need this step.
+Because of a security fix, Hopsworks uses that ConfigMap only where it carries the label `hopsworks.ai/managed`.
+Before the upgrade, publish it again in every project namespace from your own copy of the CA certificates, with the label, and add the label where you distribute it, so new projects get it too.
+Save this script as `publish-git-ca.sh` and run it with its four values, for example `CA_FILE=corp-ca.pem NAME=corp-ca KEY=ca.crt SELECTOR=hopsworks.ai/project bash publish-git-ca.sh`.
+`NAME` and `KEY` are the values of `git_custom_ca_configmap` and `git_custom_ca_configmap_key`.
+`SELECTOR` selects the project namespaces of this release as the pod admission policy does in [Additional upgrade prerequisites][upgrade-additional-prerequisites]: the key of `global._hopsworks.projectPodSecurity.namespaceLabel`, followed, when several releases share the cluster, by this release's `namespaceMatchLabels`.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+CA_FILE="${CA_FILE:-}"   # PEM file of the CA certificates
+NAME="${NAME:-}"         # value of git_custom_ca_configmap
+KEY="${KEY:-}"           # value of git_custom_ca_configmap_key
+SELECTOR="${SELECTOR:-}" # this release's project namespaces, for example hopsworks.ai/project,tenant=team-a
+
+fail() { echo "error: $*" >&2; exit 1; }
+[ -n "$SELECTOR" ] || fail "set SELECTOR to the project namespaces of this release"
+[ -n "$NAME" ] || fail "set NAME to the value of git_custom_ca_configmap"
+[[ "$KEY" =~ ^[-._a-zA-Z0-9]+$ ]] || fail "set KEY to the value of git_custom_ca_configmap_key"
+[ -s "$CA_FILE" ] && grep -q -- '-----BEGIN CERTIFICATE-----' "$CA_FILE" \
+  || fail "CA_FILE is not a PEM certificate file: '$CA_FILE'"
+namespaces=$(kubectl get namespaces -l "$SELECTOR" -o jsonpath='{.items[*].metadata.name}')
+[ -n "$namespaces" ] || fail "no namespace matches '$SELECTOR'"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+kubectl create configmap "$NAME" --from-file="$KEY=$CA_FILE" --dry-run=client -o json \
+  | kubectl label --local -f - hopsworks.ai/managed=true -o json > "$tmp/configmap.json"
+data=$(kubectl create configmap "$NAME" --from-file="$KEY=$CA_FILE" --dry-run=client -o jsonpath='{.data}')
+# One patch: the CA and the label, and the CA's copy under binaryData, if any, removed.
+printf '{"metadata":{"labels":{"hopsworks.ai/managed":"true"}},"data":%s,"binaryData":{"%s":null}}' \
+  "$data" "$KEY" > "$tmp/patch.json"
+
+publish() { # namespace, dry-run mode (server or none)
+  if [ -n "$(kubectl -n "$1" get configmap "$NAME" --ignore-not-found -o name)" ]; then
+    kubectl -n "$1" patch configmap "$NAME" --type=merge --patch-file="$tmp/patch.json" --dry-run="$2"
+  else
+    kubectl -n "$1" create -f "$tmp/configmap.json" --dry-run="$2"
+  fi
+}
+for ns in $namespaces; do publish "$ns" server > /dev/null; done
+for ns in $namespaces; do publish "$ns" none; done
+```
+
+The script checks every namespace with a server-side dry run before it writes, and stops at the first error with a non-zero exit; running it again is safe.
+In a ConfigMap that exists, it changes only the `KEY` entry and the label in one patch, moving the entry out of `binaryData` if it is there, and keeps the other keys, labels and annotations.
+Without the label, Git operations started from the UI fail with an error naming the ConfigMap, and Git in Jupyter, terminals and agent jobs trusts the public CAs only.
+Hopsworks writes the CA bundle of those pods to a ConfigMap named `hopsworks-git-ca` in each project namespace and leaves one it did not write as it is, so rename a ConfigMap of your own with that name.
+
+### Copilot agent tasks { #upgrade-copilot-agent-tasks }
+
+Because of a security fix, an agent task that runs GitHub Copilot uses the GitHub token saved in **Account settings > Git providers** as its login only in runs its owner starts, when the task has **Give the agent my git credentials** checked.
+Other runs of a task that relied on that token have no Copilot login, and their log shows `WARNING: no Copilot credentials found`.
+After the upgrade, the owner of each such task either adds a GitHub AI provider key under **Project Settings > Agents** or a Copilot login in the Terminal, or opens the task, checks **Give the agent my git credentials** and saves it.
+Scheduled runs start as the task's creator, so they get the token only when the creator is the owner who checked it.
+
 ### Hopsworks heap with `auto_jvm: false` { #upgrade-hopsworks-heap-percentage }
 
 With `auto_jvm: false`, the heap of the Hopsworks admin server is now 40% of its container memory limit and that of the instances 45%, instead of 70%, leaving room for the memory the servers use outside the heap.
@@ -340,7 +411,8 @@ Review any other overrides under `trino.trino` against these defaults.
 
 ### Strimzi 1.3 { #upgrade-strimzi-13 }
 
-From the 5.2.x patch release that uses Strimzi 1.3, and in 5.3, the chart deploys Strimzi 1.3.1 in place of 1.2.0, and Kafka stays on 4.3.1.
+From the 5.2.x patch release that uses Strimzi 1.3, and in 5.3, the chart deploys Strimzi 1.3.1 in place of 1.2.0.
+Kafka stays on 4.3.1 in 5.2 and moves to [4.3.2][upgrade-kafka-432] in 5.3.
 An upgrade from a release that already uses Strimzi 1.3 crosses none of this.
 
 - **Upgrade central before its satellites**, the reverse of the order from 5.1.x to 5.2.x.
@@ -368,6 +440,15 @@ An upgrade from a release that already uses Strimzi 1.3 crosses none of this.
   To keep the earlier foreground deletion, set `kafka.strimzi-kafka-operator.featureGates: "-UseBackgroundPodDeletion"`.
 - **Under ArgoCD, the `ignoreDifferences` entry for the Kafka CRD is no longer needed.**
   Strimzi 1.3.1's Kafka CRD no longer has the empty map that the entry in [Under ArgoCD][kafka4-argocd] ignores, and the entry matches nothing on it, so it can stay.
+
+### Kafka 4.3.2 { #upgrade-kafka-432 }
+
+5.3 moves Kafka from 4.3.1 to 4.3.2 and deploys new `strimzi/operator` and `strimzi/kafka` images.
+
+- **No step before `helm upgrade`.**
+- **The brokers and controllers are replaced once**, for the new image; an upgrade that crosses [Strimzi 1.3][upgrade-strimzi-13] does it in that same replacement.
+  A single-broker cluster is unavailable while its broker is replaced, a single-controller cluster has no KRaft quorum while its controller is replaced, and OnlineFS catches up afterwards.
+- **Two new tags to mirror on an airgapped cluster**: `strimzi/operator` and `strimzi/kafka`, which the [image list][private-registry-images] includes.
 
 ### CoreDNS configuration hook { #upgrade-coredns-hook }
 
@@ -605,6 +686,23 @@ It creates the Secret `semantic-gateway-signing` with a random key when the Secr
 It touches only that Secret, and the gateway's pods start once it has run.
 With `semantic-gateway.signingKey.existingSecret` set it does not run, see [The signing key][semantic-connect-admin-signing-key].
 
+### Backend role: Knative revisions { #upgrade-backend-role-knative-revisions }
+
+5.3 gives the pods of an agent deployment an API key of their own, and deletes it once no pod can use it, see [Who the agent queries as][semantic-agent-tools-deployment-identity].
+To tell a Knative revision that can still start a pod from one kept only as history, the backend reads each revision, which needs `get` on `revisions` in the API group `serving.knative.dev`.
+The chart's own role has the rule and needs nothing.
+
+A release that brings its own backend role, with `hopsworks.rbac.useExistingRole` or with `hopsworks.rbac.create: false`, has to add the rule to that role before the upgrade:
+
+```yaml
+- apiGroups: ["serving.knative.dev"]
+  resources: ["revisions"]
+  verbs: ["get"]
+```
+
+Without it nothing fails, but every retained revision counts as one that can start a pod.
+The key of a deployment that stopped being an agent, with its `TRINO` scope, then stays valid until the deployment is stopped or deleted.
+
 ### Kueue outside the Hopsworks namespace { #upgrade-kueue-external }
 
 Required for a cluster that runs the Kueue bundled with Hopsworks (`global._hopsworks.kueue.enabled=true`); a cluster without Kueue needs nothing.
@@ -765,17 +863,24 @@ The dataset's tags move into the database the next time they are read, or at the
 
 ### Envoy Gateway { #upgrade-envoy-gateway }
 
-New in 5.3 and off by default: [Envoy Gateway][envoy-gateway] routes Standard-mode model deployments through the Kubernetes Gateway API, with Istio still the front door.
+New in 5.3 and on by default: [Envoy Gateway][envoy-gateway] routes Standard-mode model deployments through the Kubernetes Gateway API, with Istio still the front door.
 
-- **Nothing moves unless you enable it.**
-  An upgrade that leaves `global._hopsworks.envoyGateway` alone routes every request as before.
+- **The upgrade moves the Standard-mode deployments.**
+  With the default values, one upgrade installs Envoy Gateway and moves each deployment once its new routes are accepted, without a restart; the move itself fails no request.
+  The preparation in step 1 below applies to that upgrade too.
+  To check the Gateway before any deployment moves, upgrade twice as below.
+  To stay on Istio, set `envoyGateway.enabled: false` and `envoyGateway.aiGateway.enabled: false`; 5.4 needs it on.
+  A cluster without KServe (`hopsworks.variables.kube_kserve_installed: false`), a satellite included, gets neither gateway and needs no values change.
+- **On an airgapped cluster, mirror the three [images][envoy-gateway-images]** before the upgrade.
+- **Roll back with `helm upgrade`, not `helm rollback`.**
+  Set `kserveStandardMode: false` and `aiGateway.enabled: false`, then `enabled: false` once the deployments are back on Istio, as described under [Turn it off or uninstall][envoy-gateway-uninstall].
 - **Two components restart during the upgrade.**
   The KServe controller restarts, and the running deployments keep serving meanwhile.
   From 5.3 it also restarts on any later upgrade that changes its ingress configuration, such as turning Envoy Gateway routing on or off.
   `model-serving-authenticator` restarts with a new listener for the Gateway.
   While its old pod is replaced, a few requests can get a 403, because the 5.2 pod stops without waiting for the new one; from 5.3 its restarts wait, so later ones lose no request.
 
-To enable it in a cluster with running deployments, upgrade twice, so that the Gateway is up before any deployment moves.
+To move a cluster with running deployments in two upgrades, so that the Gateway is up before any deployment moves:
 Clients keep their endpoint, Knative-mode deployments stay on Istio, and no deployment restarts.
 
 1. **Prepare.**
@@ -800,11 +905,12 @@ Clients keep their endpoint, Knative-mode deployments stay on Istio, and no depl
     global:
       _hopsworks:
         envoyGateway:
-          enabled: true
           kserveStandardMode: false
+          aiGateway:
+            enabled: false
     ```
 
-    Set `kserveStandardMode: false` explicitly: it defaults to `true`, which would also move the deployments in this upgrade.
+    Both default to `true`, which would also move the deployments and publish the [LLM Gateway][upgrade-llm-gateway] in this upgrade, and the LLM Gateway needs `kserveStandardMode`.
     The deployments keep their Istio routes, so no traffic moves yet.
     The Gateway is ready when it reports `Programmed`:
 
@@ -815,7 +921,8 @@ Clients keep their endpoint, Knative-mode deployments stay on Istio, and no depl
     Hopsworks checks the rest itself before it moves a deployment: the Gateway's policy, the routes and a request through Envoy.
     You can stay at this step for as long as you need.
 
-3. **Move the deployments** with `helm upgrade` and `kserveStandardMode: true`.
+3. **Move the deployments** with `helm upgrade`, without the two values of step 2.
+    This also turns the LLM Gateway on, so do its preparation first.
     The KServe controller restarts, and Hopsworks starts moving the Standard-mode deployments within a minute.
     Each one moves once its new routes are accepted, and its Istio route keeps serving until then; a deployment still waiting is retried every minute.
     A deployment that is not ready is picked up after it becomes ready, at the next full pass, every ten minutes.
@@ -868,7 +975,7 @@ With the topic ID, OnlineFS reads a topic that was deleted and created again und
   Fix the cause, as described in [If the offsets-schema step fails][upgrade-onlinefs-offsets-failures], and the next start of the pod runs it again.
 - **Records written during the rollout can be written to the online feature store twice, never skipped.**
   A new OnlineFS pod resumes a partition from the offset copied when the first new pod started, so it writes again the records the pods of the earlier release processed since.
-- **On satellite clusters**, upgraded after central as [Strimzi 1.3][upgrade-strimzi-13] requires, a project created after central's upgrade has no offsets table on a satellite that is not upgraded yet.
+- **On satellite clusters upgraded after central**, a project created after central's upgrade has no offsets table on a satellite that is not upgraded yet.
   The satellite's OnlineFS logs `Failed to save offsets` for that project and keeps writing its rows, but reads the project's online topics again from their start when it restarts, and once more at the satellite's upgrade.
 - **Rolling OnlineFS back to 5.2** after the Job dropped the project tables makes it read every online topic again from its earliest retained record, because the tables it reads are gone.
   Before the Job ran, it resumes from the project tables, at the offsets they held when the 5.3 pods started.
@@ -953,15 +1060,16 @@ No action is needed unless `hopsworks.opensearchReindex.enabled` is `false` or t
 
 ### LLM Gateway { #upgrade-llm-gateway }
 
-The [LLM Gateway][llm-gateway] is new in 5.3 and off by default.
+The [LLM Gateway][llm-gateway] is new in 5.3 and on by default, with Envoy Gateway.
 On top of Envoy Gateway, `global._hopsworks.envoyGateway.aiGateway.enabled` gives every project one OpenAI-compatible endpoint, `<inference endpoint>/v1/<project>/v1/...`, for its Standard-mode vLLM deployments.
 It brings the LLM Gateway controller, its six CRDs and a dedicated AI Gateway, a Redis and Envoy Gateway's rate-limit service for the [rate limits][llm-gateway-rate-limits], an access log on the AI Gateway's Envoy, and Grafana dashboards.
-[Tracing][llm-gateway-tracing] has a switch of its own, `aiGateway.tracing.enabled`, also off by default.
+[Tracing][llm-gateway-tracing] has a switch of its own, `aiGateway.tracing.enabled`, also on by default; with an external RonDB, use 26.02.14 or later or turn it off.
 
-An upgrade that leaves `aiGateway` alone changes nothing: the Istio Lua filter is the same, no object is added, and the backend finds no `envoy-ai-gateway-config` ConfigMap and does nothing.
-Rendering fails when `aiGateway.enabled` is on and `envoyGateway.enabled` is off.
+To upgrade without it, set `aiGateway.enabled: false`.
+Rendering fails when `aiGateway.enabled` is on and `envoyGateway.enabled` or `envoyGateway.kserveStandardMode` is off.
+A cluster without KServe (`hopsworks.variables.kube_kserve_installed: false`), a satellite included, gets no LLM Gateway and needs no values change.
 
-Before enabling, as listed under [How to enable it][llm-gateway-enable]:
+Before the upgrade that turns it on, as listed under [Install and upgrade][llm-gateway-enable]:
 
 - Stop the started deployments named `v1`, or recreate them under another name.
   Once the feature is on, such a deployment answers `404` through the Istio ingress and is not served by the LLM Gateway; it keeps answering through the Envoy Gateway.
@@ -969,7 +1077,7 @@ Before enabling, as listed under [How to enable it][llm-gateway-enable]:
 - On an airgapped cluster, mirror the four images.
 - If your values restate the Prometheus `scrape_configs`, keep the chart's two `gen_ai_*` relabel rules, or rendering fails while [external providers][llm-gateway-external-providers] are on.
 
-Enable with one `helm upgrade`: no predictive pod, Knative pod or `kserve-ingress-gateway` pod restarts, and the AI Gateway's Envoy pods roll once when the first route attaches.
+When it turns on, no predictive pod, Knative pod or `kserve-ingress-gateway` pod restarts, and the AI Gateway's Envoy pods roll once when the first route attaches.
 Data Owners can then turn the LLM Gateway off per project and per deployment, both on by default.
 Disable with one upgrade with `aiGateway.enabled: false`, as described under [Turn it off][llm-gateway-disable], which also lists what a `helm rollback` leaves behind and how to remove it.
 
@@ -979,7 +1087,7 @@ Disable with one upgrade with `aiGateway.enabled: false`, as described under [Tu
 The upgrade deletes the variables `platform_intelligence_llm_api_key`, `platform_intelligence_llm_base_url` and `platform_intelligence_llm_model`, and the chart ignores the Helm values of the same names.
 Platform Intelligence stays off after the upgrade until an administrator:
 
-1. Enables the LLM Gateway, as described under [How to enable it][llm-gateway-enable].
+1. Enables the LLM Gateway, as described under [Install and upgrade][llm-gateway-enable].
 2. Registers the provider as an [external provider][llm-gateway-external-providers], with its key, and gives its model to the projects that use Platform Intelligence.
 3. Sets that model as the [cluster default model][llm-gateway-cluster-default], or as the [default model][llm-gateway-project-default] of each project.
 
@@ -1035,15 +1143,33 @@ vLLM-Omni can now be disabled per cluster, see [Disable vLLM-Omni][vllm-disable-
 Hopsworks now sets [security response headers][security-headers] itself, including a Content-Security-Policy that the UI enforces.
 An upgrade needs no action.
 The policy allows what the Hopsworks UI loads from the Hopsworks origin only.
-If the UI calls model deployments on another host or port, or another site frames the UI, add that origin to `hopsworks.payara.securityHeaders.extraSources`, as described under [Model deployments on another host or port][security-headers-inference] and [Embedding Hopsworks in another site][security-headers-embedding].
+If another site frames the UI, add that site to `hopsworks.payara.securityHeaders.extraSources`, as described under [Embedding Hopsworks in another site][security-headers-embedding].
 A page the policy breaks shows a `Content-Security-Policy` error in the browser console; set `cspMode: report-only` while [finding what it needs][security-headers-troubleshooting].
 
 Pages are no longer served from the browser's offline cache, so a page needs the cluster to be reachable.
 
+### Deployments called through Hopsworks { #upgrade-deployments-through-hopsworks }
+
+The UI now calls model and agent deployments through Hopsworks instead of the inference gateway, so a UI on HTTPS works with a gateway on HTTP.
+An agent deployed in Knative mode with an agent hostname takes up its new hostname route at its next start or update: restart such agents after the upgrade.
+Hopsworks reaches the gateway on its in-cluster HTTP listener, `kserve.knative.http.enabled`, which is on by default; with it off, **Run test**, the OpenAPI card, the A2A section and the agent chat report that the gateway is not available.
+
+A deployment can take as long as its cold start timeout, at most an hour, to send its first byte, and a stream can stay quiet for minutes, so these calls need a longer timeout than the 60 seconds an ingress usually waits.
+
+- **ingress-nginx.**
+  With `hopsworks.ingress.ingressClassName: nginx` the chart adds a second Ingress, `hopsworks-inference-proxy`, for the paths under `/hopsworks-api/api/project/<id>/inference/serving/<name>/proxy`, with read and send timeouts of 3660 seconds (`hopsworks.ingress.inferenceProxy.timeoutSeconds`).
+  An ingress-nginx class with another name gets it with `hopsworks.ingress.inferenceProxy.controller: nginx`.
+  It uses regular expression paths, which ingress-nginx then applies to every Ingress for the Hopsworks host: a path you added on that host in your own Ingress is read as a case-insensitive regular expression prefix.
+- **The OpenShift router.**
+  `values.openshift.yaml` sets `hopsworks.ingress.inferenceProxy.controller: openshift`: the chart's second Ingress gives the router's 3660 second timeout to every path under `/hopsworks-api/api/project`, since the router has no regular expression paths.
+- **Another ingress controller or a proxy in front of Hopsworks.**
+  The chart adds no Ingress for these paths.
+  Allow 3660 seconds between two reads on them, for example the load balancer's idle timeout on AWS, or a slow or quiet deployment is cut off at your controller's limit.
+
 ### Istio 1.31 { #upgrade-istio-131 }
 
 Istio moves from 1.30 to 1.31.
-Istio upgrades in place one minor release at a time, so upgrade to 5.3 from 5.2.5 or later, the release that moves Istio to 1.30, as described in [Istio 1.30][upgrade-istio-130].
+Istio upgrades in place one minor release at a time, so upgrade to 5.3 from 5.2.6 or later, the release that moves Istio to 1.30, as described in [Istio 1.30][upgrade-istio-130].
 On a cluster still on Istio 1.29, the Istio install hook stops with an error before it changes anything; upgrade to the latest 5.2 release first.
 
 - **Time.**
@@ -1058,8 +1184,8 @@ On a cluster still on Istio 1.29, the Istio install hook stops with an error bef
   A workload you gave an Istio sidecar keeps its 1.30 proxy until it restarts, so restart it after the upgrade.
 - **Going back to 5.2.**
   A `helm rollback` does not run the Istio install hook, so Istio stays on 1.31.
-  A later `helm upgrade`, or an ArgoCD sync, with 5.2.5 or a later 5.2 chart stops in that hook before it changes anything, since 5.2 does not install Istio over 1.31.
-  Do not run `helm upgrade`, or an ArgoCD sync, with a release older than 5.2.5 afterwards: its hook installs Istio 1.29 over 1.31, a downgrade Istio does not support.
+  A later `helm upgrade`, or an ArgoCD sync, with 5.2.6 or a later 5.2 chart stops in that hook before it changes anything, since 5.2 does not install Istio over 1.31.
+  Do not run `helm upgrade`, or an ArgoCD sync, with a release older than 5.2.6 afterwards: its hook installs Istio 1.29 over 1.31, a downgrade Istio does not support.
   To go back entirely, restore the backup on a new cluster, as described in [New Cluster Restore][new-cluster-restore].
   An in-place restore does not apply here, since it runs `helm upgrade` with the release of the backup, whose Istio install hook then runs over Istio 1.31.
 
@@ -1273,40 +1399,11 @@ The default registry, `docker.hops.works`, has the image.
 A cluster whose `global._hopsworks.imageRegistry` is its own registry mirrors `envoyproxy/envoy:v1.38.0` there, at the path `envoyproxy/envoy`, before the upgrade, or its Python apps cannot start.
 The chart now writes `python_app_envoy_image` on every upgrade, replacing a value set by hand, so a cluster that pointed it at another image mirrors that image as above.
 
-## Changes from 5.2.5 { #upgrade-changes-from-525 }
-
-These changes ship in 5.2.5.
-They apply to an upgrade from 5.1.x to 5.2.5 or later, and from 5.2.4 or earlier to a later 5.2 release.
-
-### Istio 1.30 { #upgrade-istio-130 }
-
-Istio moves from 1.29 to 1.30.
-Istio 1.30 supports Kubernetes 1.32 to 1.36, and Istio supports the 1.30 release until about December 2026; 5.3 moves to Istio 1.31.
-
-- **Time.**
-  Each wait in the Istio install hook, the install and then istiod and each gateway rolling out, is bounded by `kserve.istio.istioctl.readinessTimeout` (15 minutes), so allow at least an hour for the hook in `helm upgrade --timeout`.
-- **Model deployments.**
-  The Istio ingress gateway and the cluster-local gateway restart once.
-  Each rolls out its new pod before it stops the old one.
-- **Your own image registry.**
-  Mirror `istio/pilot` and `istio/proxyv2` at `1.30.8` before the upgrade, as [Images to mirror][private-registry-images] describes.
-- **Sidecars you injected yourself.**
-  The chart injects no Istio sidecar.
-  A workload you gave an Istio sidecar keeps its 1.29 proxy until it restarts, so restart it after the upgrade.
-- **If the hook fails.**
-  Fix the cause and run `helm upgrade` again.
-  The hook stops with an error, and changes nothing, when istiod or the gateways run a release other than 1.29 or 1.30.
-- **Going back to an earlier 5.2 release.**
-  A `helm rollback` does not run the Istio install hook, so Istio stays on 1.30.
-  Do not run `helm upgrade`, or an ArgoCD sync, with a release older than 5.2.5 afterwards: its hook installs Istio 1.29 over 1.30, a downgrade Istio does not support.
-  To go back entirely, restore the backup on a new cluster, as described in [New Cluster Restore][new-cluster-restore].
-  An in-place restore does not apply here, since it runs `helm upgrade` with the release of the backup, whose Istio install hook installs Istio 1.29 over 1.30.
-
 ## Changes from 5.2.6 { #upgrade-changes-from-526 }
 
 These changes ship in 5.2.6 and 5.3.0.
 They apply to an upgrade from 5.1.x to 5.2.6 or later, from an earlier 5.2 release to 5.2.6 or later, and from 5.2.5 or earlier to 5.3.
-5.1.4 and 5.0.16 carry the same changes, so they also apply to an upgrade to 5.1.4 or to 5.0.16.
+5.1.4 and 5.0.16 carry [Schema migrations wait for the RonDB restart][upgrade-migrations-wait-rondb] and [RonDB disk-column volume with ArgoCD][upgrade-rondb-disk-column-volume], so those also apply to an upgrade to 5.1.4 or to 5.0.16.
 
 ### Schema migrations wait for the RonDB restart { #upgrade-migrations-wait-rondb }
 
@@ -1336,3 +1433,27 @@ kubectl get statefulset node-group-0 -n hopsworks \
 
 Set `rondb.rondb.resources.requests.storage.diskColumnVolumeGiB` to that number of GiB, and keep it set in later upgrades.
 An upgrade with Helm keeps the existing size by itself.
+
+### Istio 1.30 { #upgrade-istio-130 }
+
+Istio moves from 1.29 to 1.30 on an upgrade to 5.2.6 or a later 5.2 release.
+Istio 1.30 supports Kubernetes 1.32 to 1.36, and Istio supports the 1.30 release until about December 2026; 5.3 moves to Istio 1.31.
+
+- **Time.**
+  Each wait in the Istio install hook, the install and then istiod and each gateway rolling out, is bounded by `kserve.istio.istioctl.readinessTimeout` (15 minutes), so allow at least an hour for the hook in `helm upgrade --timeout`.
+- **Model deployments.**
+  The Istio ingress gateway and the cluster-local gateway restart once.
+  Each rolls out its new pod before it stops the old one.
+- **Your own image registry.**
+  Mirror `istio/pilot` and `istio/proxyv2` at `1.30.8` before the upgrade, as [Images to mirror][private-registry-images] describes.
+- **Sidecars you injected yourself.**
+  The chart injects no Istio sidecar.
+  A workload you gave an Istio sidecar keeps its 1.29 proxy until it restarts, so restart it after the upgrade.
+- **If the hook fails.**
+  Fix the cause and run `helm upgrade` again.
+  The hook stops with an error, and changes nothing, when istiod or the gateways run a release other than 1.29 or 1.30.
+- **Going back to an earlier 5.2 release.**
+  A `helm rollback` does not run the Istio install hook, so Istio stays on 1.30.
+  Do not run `helm upgrade`, or an ArgoCD sync, with a release older than 5.2.6 afterwards: its hook installs Istio 1.29 over 1.30, a downgrade Istio does not support.
+  To go back entirely, restore the backup on a new cluster, as described in [New Cluster Restore][new-cluster-restore].
+  An in-place restore does not apply here, since it runs `helm upgrade` with the release of the backup, whose Istio install hook installs Istio 1.29 over 1.30.
